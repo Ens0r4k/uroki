@@ -31,12 +31,58 @@ class BandService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val keep = Settings.keepLink(this)
+        // started with startForegroundService(): must go foreground right away, even to stop
+        if (keep || intent?.action == ACTION_KEEP) goForeground()
+        if (!keep) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            if (intent?.action == ACTION_KEEP) {
+                stopSelf(startId); return START_NOT_STICKY
+            }
+        }
         BandSync.sync(this, intent?.getBooleanExtra(EXTRA_INTERACTIVE, false) ?: false)
-        return START_NOT_STICKY
+        // kept alive: the watch's "sync"/"refresh" requests always find someone listening
+        return if (keep) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun goForeground() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm?.createNotificationChannel(
+            android.app.NotificationChannel(CHANNEL, "Связь с часами", android.app.NotificationManager.IMPORTANCE_MIN)
+                .apply { setShowBadge(false) }
+        )
+        val open = android.app.PendingIntent.getActivity(
+            this, 6, Intent(this, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = android.app.Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_fg)
+            .setContentTitle("Связь с часами")
+            .setContentText("Часы могут обновлять дневник и получать уведомления")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            } else startForeground(NOTIF_ID, n)
+        }.onFailure { CrashLog.save(this, "foreground", it) }
     }
 
     companion object {
         private const val EXTRA_INTERACTIVE = "interactive"
+        private const val ACTION_KEEP = "com.school.urokiband.KEEP_LINK"
+        private const val CHANNEL = "link"
+        private const val NOTIF_ID = 77
+
+        /** Start (or stop) the always-on link according to the setting. Safe to call often. */
+        fun ensureRunning(ctx: Context) {
+            runCatching {
+                val i = Intent(ctx, BandService::class.java).setAction(ACTION_KEEP)
+                if (Settings.keepLink(ctx)) ctx.startForegroundService(i)
+                else ctx.stopService(Intent(ctx, BandService::class.java))
+            }.onFailure { CrashLog.save(ctx, "link service", it) }
+        }
 
         /** Ask the :band process to send the current data to the band. */
         fun request(ctx: Context, interactive: Boolean) {
@@ -161,7 +207,8 @@ object BandSync {
 
     private fun send(ctx: Context, nodeId: String, interactive: Boolean, retried: Boolean): Unit = guard(ctx) {
         val data = Repo.load(ctx, fresh = true)
-        val json = data.copy(grades = data.grades.sortedByDescending { it.date }.take(MAX_GRADES)).toJson()
+        // only what the watch needs: next 8 days of real lessons/homework, the newest marks
+        val json = data.forBand(java.time.LocalDate.now(), maxGrades = MAX_GRADES).toJson()
         // averages over ALL grades (the band only gets the last MAX_GRADES)
         json.put("a", org.json.JSONArray(data.grades.groupBy { it.subject }.toSortedMap().mapNotNull { (s, g) ->
             val n = g.mapNotNull { it.value.toIntOrNull() }
@@ -245,6 +292,34 @@ object BandSync {
                 }
                 else statusToBand(ctx, nodeId, SchoolStatus.line(ctx).removePrefix("Моя школа: ").take(80))
             }
+        }
+    }
+
+    /** The bell rang: "Дальше: Физика" / "каб. 214 · 09:25 · есть ДЗ" on the watch. */
+    fun notifyBreak(ctx: Context, done: () -> Unit) {
+        if (!Settings.breakAlerts(ctx)) return done()
+        val data = Repo.load(ctx, fresh = true)
+        val now = java.time.LocalDateTime.now().plusSeconds(30)
+        val st = computeStatus(data, now)
+        val next = st.next?.takeIf { st.nextDate == null && st.current == null } ?: return done()
+        val title = "Дальше: ${next.subject}"
+        val text = listOfNotNull(
+            next.room.takeIf { it.isNotBlank() }?.let { "каб. $it" },
+            next.start,
+            "есть ДЗ".takeIf { data.homeworkFor(next.subject, now.toLocalDate()).isNotEmpty() },
+        ).joinToString(" · ")
+        try {
+            Wearable.getNodeApi(ctx).connectedNodes
+                .addOnSuccessListener { nodes ->
+                    val node = nodes?.firstOrNull()
+                    if (node == null) done() else Wearable.getNotifyApi(ctx).sendNotify(node.id, title, text)
+                        .addOnSuccessListener { done() }
+                        .addOnFailureListener { done() }
+                }
+                .addOnFailureListener { done() }
+        } catch (e: Throwable) {
+            CrashLog.save(ctx, "break alert", e)
+            done()
         }
     }
 

@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- always-on watch link (foreground service of type "connected device") -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
@@ -81,12 +85,25 @@
         <service
             android:name=".BandService"
             android:exported="false"
+            android:foregroundServiceType="connectedDevice"
             android:process=":band" />
 
         <!-- refresh the diary 1 and 5 minutes after each lesson -->
         <receiver
             android:name=".AfterLessonReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".LessonWidgetSmall"
+            android:exported="true"
+            android:label="@string/widget_small_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lesson_widget_small_info" />
+        </receiver>
 
         <receiver
             android:name=".LessonWidget"

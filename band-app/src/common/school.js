@@ -27,11 +27,54 @@ function addDays(date, n) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + n)
 }
 
+const CANCELLED = 'отменён'
+
+function iso(date) {
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+}
+
+function lesson(a) {
+  return { subject: a[0], room: a[1] || '', start: a[2], end: a[3], note: a[4] || '' }
+}
+
+function byStart(x, y) {
+  return mins(x.start) - mins(y.start)
+}
+
+/** The weekly template (typed on the phone, or the diary's typical week). */
 export function lessonsOn(data, dow) {
-  const list = (data && data.d && data.d[String(dow)]) || []
-  return list
-    .map(a => ({ subject: a[0], room: a[1] || '', start: a[2], end: a[3] }))
-    .sort((x, y) => mins(x.start) - mins(y.start))
+  return ((data && data.d && data.d[String(dow)]) || []).map(lesson).sort(byStart)
+}
+
+/** Everything on that date: the diary's real day ("dd" within "dr"), else the template. */
+export function lessonsAll(data, date) {
+  const key = iso(date)
+  const dr = data && data.dr
+  if (dr && key >= dr[0] && key <= dr[1]) return ((data.dd && data.dd[key]) || []).map(lesson).sort(byStart)
+  return lessonsOn(data, dayOfWeek(date))
+}
+
+/** Lessons that actually happen that day (cancelled ones left out). */
+export function lessonsFor(data, date) {
+  return lessonsAll(data, date).filter(l => l.note !== CANCELLED)
+}
+
+function same(a, b) {
+  return !!a && !!b && a.start === b.start && a.subject === b.subject
+}
+
+/** Homework for a subject on a date, joined into one line. */
+function homeworkFor(data, subject, date) {
+  const key = iso(date)
+  return ((data && data.h) || []).filter(h => h[0] === subject && h[2] === key).map(h => h[1]).join('; ')
+}
+
+/** The school's rule: 5 from 4.51, 4 from 3.51, 3 from 2.51. */
+export function levelOf(avg) {
+  if (avg >= 4.51) return 5
+  if (avg >= 3.51) return 4
+  if (avg >= 2.51) return 3
+  return 2
 }
 
 function shortSubject(s) {
@@ -76,13 +119,13 @@ function countdown(m) {
 /** Everything the page shows, computed for the moment `now`. */
 export function buildView(data, now) {
   const t = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60
-  const today = lessonsOn(data, dayOfWeek(now))
+  const today = lessonsFor(data, now)
   const current = today.find(l => t >= mins(l.start) && t < mins(l.end)) || null
   let next = today.find(l => mins(l.start) > t) || null
   let nextDays = 0
   if (!next) {
     for (let i = 1; i <= 7; i++) {
-      const first = lessonsOn(data, dayOfWeek(addDays(now, i)))[0]
+      const first = lessonsFor(data, addDays(now, i))[0]
       if (first) {
         next = first
         nextDays = i
@@ -107,7 +150,7 @@ export function buildView(data, now) {
   }
 
   // ---- hero
-  const hero = { label: '', big: '', unit: '', progress: -1, nowLine: '', nextLabel: '', nextTitle: '', nextSub: '' }
+  const hero = { label: '', big: '', unit: '', progress: -1, nowLine: '', nextLabel: '', nextTitle: '', nextSub: '', hw: '' }
   const total = today.length
   if (current) {
     const s = mins(current.start)
@@ -156,13 +199,15 @@ export function buildView(data, now) {
   }
 
   hero.bigCls = bigClass(hero.big)
+  // homework for the lesson shown in the "next" card
+  if (next && hero.nextTitle === next.subject) hero.hw = homeworkFor(data, next.subject, addDays(now, nextDays))
 
   // ---- one line about the whole day (what the list below doesn't say at a glance)
   const lastEnd = l => l.reduce((m, x) => (mins(x.end) > mins(m) ? x.end : m), l[0].end)
   if (current || (next && nextDays === 0)) {
     hero.dayLine = 'домой в ' + lastEnd(today)
   } else if (next) {
-    const nd = lessonsOn(data, dayOfWeek(addDays(now, nextDays)))
+    const nd = lessonsFor(data, addDays(now, nextDays))
     hero.dayLine = nd.length + ' ' + plural(nd.length, 'урок', 'урока', 'уроков') + ', до ' + lastEnd(nd)
   } else {
     hero.dayLine = ''
@@ -171,20 +216,22 @@ export function buildView(data, now) {
   // ---- the day to list: today, or the next school day once today is over
   const listDays = !current && nextDays > 0 ? nextDays : 0
   const listDate = addDays(now, listDays)
-  const list = listDays ? lessonsOn(data, dayOfWeek(listDate)) : today
+  const list = lessonsAll(data, listDate) // cancelled ones shown, struck out
   const listTitle = listDays === 0 ? 'Сегодня' : listDays === 1 ? 'Завтра' : DAY_TITLE[dayOfWeek(listDate) - 1]
   const rows = list.map((l, i) => {
     let state = ''
-    if (listDays === 0) {
-      if (l === current) state = 'now'
+    if (l.note === CANCELLED) state = 'cx'
+    else if (listDays === 0) {
+      if (same(l, current)) state = 'now'
       else if (mins(l.end) <= t) state = 'past'
     }
-    if (!state && listDays === 0 && l === next) state = 'next'
-    const dot = state === 'now' ? 'dnow' : state === 'past' ? 'dpast' : 'dnext'
+    if (!state && listDays === 0 && same(l, next)) state = 'next'
+    const dot = state === 'now' ? 'dnow' : state === 'past' || state === 'cx' ? 'dpast' : 'dnext'
     // time: accent for now/next; subject: accent only for now
-    const tcls = state === 'now' || state === 'next' ? 'now' : state
+    const tcls = state === 'now' || state === 'next' ? 'now' : state === 'cx' ? 'past' : state
     const scls = state === 'next' ? '' : state
-    return { n: String(i + 1), subject: l.subject, room: l.room, start: l.start, state, dot, tcls, scls }
+    const note = l.note === CANCELLED ? 'отменён' : l.note
+    return { n: String(i + 1), subject: l.subject, room: l.room, start: l.start, state, dot, tcls, scls, note }
   })
 
   // ---- grades as tiles, two per row
@@ -211,7 +258,7 @@ export function buildView(data, now) {
   const avgRows = avg.map(a => ({
     subject: a[0],
     value: Number(a[1]).toFixed(2),
-    cls: gradeClass(String(Math.round(Number(a[1])))),
+    cls: gradeClass(String(levelOf(Number(a[1])))),
   }))
 
   let foot = ''

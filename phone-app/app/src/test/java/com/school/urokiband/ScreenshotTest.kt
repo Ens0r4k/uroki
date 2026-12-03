@@ -40,7 +40,14 @@ class ScreenshotTest {
             Grade("История", "5", d.minusDays(4).toString()), Grade("Физика", "5", d.minusDays(5).toString()),
             Grade("Английский", "2", d.minusDays(6).toString()),
         )
-        Repo.save(RuntimeEnvironment.getApplication(), SchoolData(days = mapOf(d.dayOfWeek.value to today), grades = grades))
+        // diary extras: a changed lesson, homework for the next one, absences
+        val dated = today.mapIndexed { i, l -> if (i == 4) l.copy(note = "вместо: Музыка") else l }
+        Repo.save(RuntimeEnvironment.getApplication(), SchoolData(
+            days = mapOf(d.dayOfWeek.value to today), grades = grades,
+            dated = mapOf(d.toString() to dated), datedFrom = d.toString(), datedTo = d.toString(),
+            homework = listOf(Homework("История", "§14, вопросы 1–3 письменно", d.toString())),
+            absences = mapOf("Физика" to 2, "Английский" to 1),
+        ))
     }
 
     private fun shoot(v: View, name: String, w: Int, h: Int) {
@@ -72,6 +79,10 @@ class ScreenshotTest {
             host.addView(v)
             shoot(host, name, (360 * dens).toInt(), (hdp * dens).toInt())
         }
+        val sv = WidgetUpdater.buildSmall(ctx, data, computeStatus(data, now), now)
+        val sh = FrameLayout(ctx)
+        sh.addView(sv.apply(ctx, sh))
+        shoot(sh, "widget_2x2", (170 * dens).toInt(), (170 * dens).toInt())
         c.pause().stop().destroy()
     }
 }

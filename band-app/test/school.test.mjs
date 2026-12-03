@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildView, parseIncoming, parseStatus } from '../src/common/school.js'
+import { buildView, parseIncoming, parseStatus, levelOf, lessonsFor } from '../src/common/school.js'
 
 // Monday 30 Nov 2026
 const data = {
@@ -109,6 +109,31 @@ test('status messages from the phone', () => {
   assert.equal(parseStatus(JSON.stringify({ t: 'status', text: 'Обновляю дневник…' })), 'Обновляю дневник…')
   assert.equal(parseStatus({ data: { t: 'status', text: 'ok' } }), 'ok')
   assert.equal(parseStatus(JSON.stringify(data)), null)
+})
+
+test('dated diary days win over the weekly template; cancelled are listed but not counted', () => {
+  const d = {
+    ...data,
+    dd: { '2026-11-30': [['Химия', '5', '08:30', '09:15'], ['Физика', '214', '09:25', '10:10', 'отменён']] },
+    dr: ['2026-11-30', '2026-12-06'],
+    h: [['Химия', '§12, упр. 3', '2026-11-30']],
+  }
+  assert.deepEqual(lessonsFor(d, at(7, 0)).map(l => l.subject), ['Химия'])
+  const v = buildView(d, at(7, 0))
+  assert.equal(v.hero.nextTitle, 'Химия')
+  assert.equal(v.hero.hw, '§12, упр. 3')
+  assert.deepEqual(v.rows.map(r => [r.subject, r.state, r.note]), [['Химия', 'next', ''], ['Физика', 'cx', 'отменён']])
+  // Wednesday is inside "dr" but has no lessons there -> a free day, not the template
+  assert.equal(lessonsFor(d, new Date(2026, 11, 2)).length, 0)
+})
+
+test('school rule for averages: 4.50 is a 4, 4.51 is a 5', () => {
+  assert.equal(levelOf(4.5), 4)
+  assert.equal(levelOf(4.51), 5)
+  assert.equal(levelOf(3.5), 3)
+  assert.equal(levelOf(3.51), 4)
+  const v = buildView({ ...data, a: [['Алгебра', 4.5], ['Физика', 4.51]] }, at(7, 0))
+  assert.deepEqual(v.avgRows.map(r => r.cls), ['g4', 'g5'])
 })
 
 test('parseIncoming', () => {

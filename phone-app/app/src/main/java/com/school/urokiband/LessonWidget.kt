@@ -38,6 +38,7 @@ class LessonWidget : AppWidgetProvider() {
             Intent.ACTION_DATE_CHANGED -> {
                 WidgetUpdater.updateAll(ctx)
                 AfterLesson.schedule(ctx)
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) BandService.ensureRunning(ctx)
             }
         }
     }
@@ -58,12 +59,19 @@ fun countdownBase(target: LocalDateTime, now: LocalDateTime = LocalDateTime.now(
     return SystemClock.elapsedRealtime() + ms
 }
 
+/** 2x2: the lesson in focus + countdown. Shares the update/alarm logic with [LessonWidget]. */
+class LessonWidgetSmall : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
+    override fun onDisabled(ctx: Context) = WidgetUpdater.updateAll(ctx)
+}
+
 object WidgetUpdater {
     const val ACTION_TICK = "com.school.urokiband.TICK"
 
     fun updateAll(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java))
+        val small = mgr.getAppWidgetIds(ComponentName(ctx, LessonWidgetSmall::class.java))
         val data = Repo.load(ctx)
         val now = LocalDateTime.now()
         val st = computeStatus(data, now)
@@ -71,12 +79,50 @@ object WidgetUpdater {
             val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
             mgr.updateAppWidget(id, buildViews(ctx, data, st, now, if (h > 0) h else 180))
         }
-        schedule(ctx, st, ids.isNotEmpty())
+        if (small.isNotEmpty()) mgr.updateAppWidget(small, buildSmall(ctx, data, st, now))
+        schedule(ctx, st, ids.isNotEmpty() || small.isNotEmpty())
+    }
+
+    /** "Фон виджета" setting -> background drawable. */
+    fun background(ctx: Context) = when (Settings.widgetBg(ctx)) {
+        1 -> R.drawable.widget_glow_70
+        2 -> R.drawable.widget_glow_40
+        3 -> R.drawable.widget_clear
+        else -> R.drawable.widget_glow
+    }
+
+    fun buildSmall(ctx: Context, data: SchoolData, st: DayStatus, now: LocalDateTime): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_small)
+        val m = widgetModel(data, st, now)
+        v.setInt(R.id.s_root, "setBackgroundResource", background(ctx))
+        v.setTextViewText(R.id.s_label, m.label.uppercase())
+        v.setTextViewText(R.id.s_title, m.title)
+        v.setTextViewText(R.id.s_sub, m.sub)
+        if (m.target != null) {
+            v.setViewVisibility(R.id.s_cd, View.VISIBLE)
+            v.setViewVisibility(R.id.s_cd_text, View.GONE)
+            v.setChronometer(R.id.s_cd, countdownBase(m.target, now), null, true)
+            v.setChronometerCountDown(R.id.s_cd, true)
+        } else {
+            v.setViewVisibility(R.id.s_cd, View.GONE)
+            v.setViewVisibility(R.id.s_cd_text, View.VISIBLE)
+            v.setTextViewText(R.id.s_cd_text, m.bigText)
+        }
+        v.setTextViewText(R.id.s_cd_label, m.cdLabel)
+        val p = m.rail.getOrNull(m.railNow)
+        v.setViewVisibility(R.id.s_progress, if (p != null) View.VISIBLE else View.GONE)
+        if (p != null) v.setProgressBar(R.id.s_progress, 1000, (p * 1000).toInt(), false)
+        v.setOnClickPendingIntent(R.id.s_root, PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        ))
+        return v
     }
 
     fun buildViews(ctx: Context, data: SchoolData, st: DayStatus, now: LocalDateTime, heightDp: Int): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_lesson)
         val m = widgetModel(data, st, now)
+        v.setInt(R.id.w_root, "setBackgroundResource", background(ctx))
 
         v.setTextViewText(R.id.w_date, m.dateLine)
         v.setTextViewText(R.id.w_step, m.step)
@@ -108,7 +154,14 @@ object WidgetUpdater {
         }
         v.setTextViewText(R.id.w_rail_start, m.railStart)
         v.setTextViewText(R.id.w_rail_end, m.railEnd)
-        v.setTextViewText(R.id.w_next, m.nextLine)
+        // under the ribbon: homework of the lesson in focus if there is any, else when the day ends
+        if (m.hw.isNotEmpty()) {
+            v.setTextViewText(R.id.w_next, "ДЗ: " + m.hw)
+            v.setTextColor(R.id.w_next, ctx.getColor(R.color.accent))
+        } else {
+            v.setTextViewText(R.id.w_next, m.nextLine)
+            v.setTextColor(R.id.w_next, ctx.getColor(R.color.dim))
+        }
 
         // right column: what's after (rest of today, or the next school day)
         val maxUp = ((heightDp - 150) / 17).coerceIn(2, 7)

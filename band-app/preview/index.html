@@ -57,13 +57,14 @@ for (const [cap, t] of cases) {
       <text class="nlabel">${esc(v.hero.nextLabel.toUpperCase())}</text>
       <text class="ntitle">${esc(v.hero.nextTitle)}</text>
       <text class="nsub">${esc(v.hero.nextSub)}</text>
+      ${v.hero.hw ? `<text class="hw">ДЗ: ${esc(v.hero.hw)}</text>` : ''}
       ${v.hero.dayLine ? `<text class="dayline">${esc(v.hero.dayLine)}</text>` : ''}
     </div>
     <div class="refresh"><text class="refresh-t">↻  Обновить дневник</text></div>
     ${v.rows.length ? '<text class="more">⌄</text>' : ''}
     ${v.rows.length ? `<text class="h">${esc(v.listTitle)}</text>` : ''}
     ${v.rows.map(r => `<div class="row"><text class="time ${r.tcls}">${r.start}</text><div class="dotbox"><div class="${r.dot}"></div></div>
-      <div class="col"><text class="subj ${r.scls}">${esc(r.subject)}</text>${r.room ? `<text class="room">каб. ${esc(r.room)}</text>` : ''}</div></div>`).join('')}
+      <div class="col"><text class="subj ${r.scls}">${esc(r.subject)}</text>${r.room ? `<text class="room">каб. ${esc(r.room)}</text>` : ''}${r.note ? `<text class="note">${esc(r.note)}</text>` : ''}</div></div>`).join('')}
     ${v.gradeRows.length ? '<text class="h">НЕДАВНИЕ ОЦЕНКИ</text>' : ''}
     ${v.gradeRows.map(p => `<div class="grow">${[p.a, p.b].filter(Boolean).map(g => `<div class="tile"><text class="gv ${g.cls}">${g.value}</text><text class="gs">${esc(g.subject)}</text></div>`).join('')}</div>`).join('')}
     ${v.avgRows.length ? '<text class="h">СРЕДНИЙ БАЛЛ</text>' : ''}

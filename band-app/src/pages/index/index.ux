@@ -31,6 +31,7 @@
         <text class="nlabel">{{nextLabel}}</text>
         <text class="ntitle">{{hero.nextTitle}}</text>
         <text class="nsub">{{hero.nextSub}}</text>
+        <text class="hw" if="{{hero.hw}}">ДЗ: {{hero.hw}}</text>
         <text class="dayline" if="{{hero.dayLine}}">{{hero.dayLine}}</text>
       </div>
       <div class="refresh" onclick="refreshSchool">
@@ -47,6 +48,7 @@
         <div class="col">
           <text class="subj {{$item.scls}}">{{$item.subject}}</text>
           <text class="room" if="{{$item.room}}">каб. {{$item.room}}</text>
+          <text class="note" if="{{$item.note}}">{{$item.note}}</text>
         </div>
       </div>
 
@@ -529,6 +531,21 @@ export default {
 }
 .past {
   color: #4e5058;
+}
+.cx {
+  color: #4e5058;
+  text-decoration: line-through;
+}
+.note {
+  font-size: 15px;
+  color: #ffc46b;
+}
+.hw {
+  font-size: 16px;
+  color: #f1eee6;
+  margin-top: 8px;
+  lines: 3;
+  text-overflow: ellipsis;
 }
 .now {
   color: #d7f75b;

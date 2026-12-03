@@ -20,14 +20,14 @@ data class DayStatus(
 fun computeStatus(data: SchoolData, now: LocalDateTime = LocalDateTime.now()): DayStatus {
     val date = now.toLocalDate()
     val t = now.toLocalTime()
-    val today = data.lessonsOn(date.dayOfWeek.value)
+    val today = data.lessonsFor(date)
     val current = today.firstOrNull { t >= it.startTime && t < it.endTime }
     var next = today.firstOrNull { it.startTime > t }
     var nextDate: LocalDate? = null
     if (next == null) {
         for (i in 1L..7L) {
             val d = date.plusDays(i)
-            val first = data.lessonsOn(d.dayOfWeek.value).firstOrNull()
+            val first = data.lessonsFor(d).firstOrNull()
             if (first != null) {
                 next = first; nextDate = d; break
             }
@@ -65,6 +65,29 @@ fun plural(n: Int, one: String, few: String, many: String): String {
 }
 
 fun lessonsWord(n: Int) = "$n " + plural(n, "урок", "урока", "уроков")
+
+/** The school's rule: 5 from 4.51, 4 from 3.51, 3 from 2.51 (so 4.50 is still a 4). */
+fun levelOf(avg: Double): Int = when {
+    avg >= 4.51 -> 5
+    avg >= 3.51 -> 4
+    avg >= 2.51 -> 3
+    else -> 2
+}
+
+/** How many more 5s lift the average to [level] (0 = already there). Integer maths, no rounding traps. */
+fun fivesNeeded(marks: List<Int>, level: Int): Int {
+    val t = when (level) { 5 -> 451; 4 -> 351; 3 -> 251; else -> return 0 }
+    val sum = marks.sum()
+    val cnt = marks.size
+    var n = 0
+    while ((sum + 5 * n) * 100 < t * (cnt + n)) {
+        n++
+        if (n > 500) break
+    }
+    return n
+}
+
+fun fivesWord(n: Int) = "$n " + plural(n, "пятёрка", "пятёрки", "пятёрок")
 
 /** Widget bottom-right: what the list on the left does NOT say — when the day ends. */
 data class DaySummary(val label: String, val value: String, val sub: String)
@@ -144,7 +167,7 @@ fun hero(st: DayStatus, now: LocalDateTime = LocalDateTime.now()): Hero {
 /** The day whose lessons are listed: today, or the next school day once today is over. */
 fun shownDay(data: SchoolData, st: DayStatus, today: LocalDate): Pair<LocalDate, List<Lesson>> {
     val nd = st.nextDate
-    return if (nd != null && st.current == null) nd to data.lessonsOn(nd.dayOfWeek.value)
+    return if (nd != null && st.current == null) nd to data.lessonsFor(nd)
     else today to st.today
 }
 
@@ -186,11 +209,20 @@ data class WidgetModel(
     /** Right column: "ДАЛЬШЕ" (rest of today) or "ЗАВТРА"/"В ПН" (the next school day). */
     val upcomingTitle: String = "",
     val upcoming: List<Lesson> = emptyList(),
+    /** Homework for the lesson in focus ("" if none). */
+    val hw: String = "",
 )
 
 private val WIDGET_DATE = DateTimeFormatter.ofPattern("EEE · d MMMM", Locale("ru"))
 
 fun widgetModel(data: SchoolData, st: DayStatus, now: LocalDateTime = LocalDateTime.now()): WidgetModel {
+    val m = widgetModelBase(data, st, now)
+    val focus = st.current ?: st.next ?: return m
+    val focusDate = if (st.current == null) st.nextDate ?: now.toLocalDate() else now.toLocalDate()
+    return m.copy(hw = data.homeworkFor(focus.subject, focusDate).joinToString("; ") { it.text })
+}
+
+private fun widgetModelBase(data: SchoolData, st: DayStatus, now: LocalDateTime): WidgetModel {
     val date = now.toLocalDate()
     val t = now.toLocalTime()
     val lessons = st.today
@@ -232,7 +264,7 @@ fun widgetModel(data: SchoolData, st: DayStatus, now: LocalDateTime = LocalDateT
     }
     if (next != null) {
         val nd = st.nextDate ?: date
-        val ndLessons = data.lessonsOn(nd.dayOfWeek.value)
+        val ndLessons = data.lessonsFor(nd)
         return WidgetModel(
             dateLine, if (n > 0) lessonsWord(n) + " позади" else "",
             dayLabel(nd, date).replaceFirstChar { it.uppercase() }, next.subject, where(next, next.start),

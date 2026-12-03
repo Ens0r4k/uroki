@@ -36,7 +36,7 @@ object GradeInbox {
     fun record(ctx: Context, before: List<Grade>, after: List<Grade>) {
         val first = !firstSyncFlag(ctx).exists()
         runCatching { firstSyncFlag(ctx).writeText("1") }
-        if (first) return
+        if (first || !Settings.gradeAlerts(ctx)) return
         val fresh = diff(before, after)
         if (fresh.isEmpty()) return
         val all = peek(ctx) + fresh

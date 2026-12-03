@@ -16,32 +16,52 @@ import java.time.ZoneId
  */
 object AfterLesson {
     const val ACTION = "com.school.urokiband.AFTER_LESSON"
+    const val EXTRA_KIND = "kind"
     val DELAYS_MIN = listOf(1L, 5L)
 
-    /** The next "lesson end + 1/5 min" moment strictly after [now], up to a week ahead. Pure. */
-    fun nextRefresh(data: SchoolData, now: LocalDateTime): LocalDateTime? {
+    enum class Kind { BREAK, SYNC }
+
+    /**
+     * The next event strictly after [now], up to a week ahead. Pure.
+     * SYNC: lesson end + 1 and + 5 min (refresh the diary). BREAK: the bell at a lesson's end,
+     * when another lesson follows the same day ("Дальше: …, каб. …" on the watch).
+     */
+    fun nextEvent(data: SchoolData, now: LocalDateTime, sync: Boolean, breaks: Boolean): Pair<LocalDateTime, Kind>? {
+        if (!sync && !breaks) return null
         for (d in 0L..7L) {
             val date = now.toLocalDate().plusDays(d)
-            val times = data.lessonsOn(date.dayOfWeek.value)
-                .flatMap { l -> DELAYS_MIN.map { date.atTime(l.endTime).plusMinutes(it) } }
-                .filter { it.isAfter(now) }
-            times.minOrNull()?.let { return it }
+            val lessons = data.lessonsFor(date)
+            val events = buildList {
+                lessons.forEachIndexed { i, l ->
+                    val end = date.atTime(l.endTime)
+                    if (breaks && i < lessons.lastIndex) add(end to Kind.BREAK)
+                    if (sync) DELAYS_MIN.forEach { add(end.plusMinutes(it) to Kind.SYNC) }
+                }
+            }.filter { it.first.isAfter(now) }
+            events.minByOrNull { it.first }?.let { return it }
         }
         return null
     }
 
+    /** The next diary refresh only (kept for clarity in tests). */
+    fun nextRefresh(data: SchoolData, now: LocalDateTime): LocalDateTime? = nextEvent(data, now, sync = true, breaks = false)?.first
+
     /** (Re)arm the alarm. Cheap and idempotent: call it on app start, boot, after syncs. */
     fun schedule(ctx: Context) = runCatching {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return@runCatching
+        val next = nextEvent(
+            Repo.load(ctx, fresh = true), LocalDateTime.now(),
+            sync = MySchool.isConnected(ctx), breaks = Settings.breakAlerts(ctx),
+        )
         val pi = PendingIntent.getBroadcast(
-            ctx, 3, Intent(ctx, AfterLessonReceiver::class.java).setAction(ACTION),
+            ctx, 3,
+            Intent(ctx, AfterLessonReceiver::class.java).setAction(ACTION).putExtra(EXTRA_KIND, next?.second?.name),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val at = if (MySchool.isConnected(ctx)) nextRefresh(Repo.load(ctx, fresh = true), LocalDateTime.now()) else null
-        if (at == null) {
+        if (next == null) {
             am.cancel(pi); return@runCatching
         }
-        val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val ms = next.first.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
         } else {
@@ -54,7 +74,9 @@ object AfterLesson {
 class AfterLessonReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != AfterLesson.ACTION) return
-        SyncJob.runNow(ctx) // network work goes to a job; a receiver must return quickly
+        // the work goes to a job (in the :band process); a receiver must return quickly
+        if (intent.getStringExtra(AfterLesson.EXTRA_KIND) == AfterLesson.Kind.BREAK.name) SyncJob.runNow(ctx, SyncJob.KIND_BREAK)
+        else SyncJob.runNow(ctx)
         AfterLesson.schedule(ctx)
     }
 }
