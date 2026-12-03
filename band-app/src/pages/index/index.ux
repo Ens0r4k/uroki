@@ -1,0 +1,658 @@
+<template>
+  <div class="page">
+    <scroll class="scroll" scroll-y="true" bounces="true">
+      <div class="head">
+        <text class="date">{{date}}</text>
+        <text class="clock">{{clock}}</text>
+      </div>
+
+      <!-- the newest marks, first thing on the screen -->
+      <div class="marks" if="{{topMarks.length > 0}}">
+        <div class="mk" for="{{topMarks}}">
+          <text class="mkv {{$item.cls}}">{{$item.value}}</text>
+          <text class="mks">{{$item.subject}}</text>
+        </div>
+      </div>
+
+      <!-- first screen = a glance at the wrist: minutes to the bell, what's on, what's next -->
+      <div class="glance" onclick="tapRefresh">
+        <text class="label">{{heroLabel}}</text>
+        <div class="bigrow">
+          <text class="{{hero.bigCls}}">{{hero.big}}</text>
+          <text class="unit" if="{{hero.unit}}">{{hero.unit}}</text>
+        </div>
+        <div class="track" if="{{hero.progress >= 0}}">
+          <div class="fill" style="width: {{barW}}px;"></div>
+        </div>
+        <text class="nowline" if="{{hero.nowLine}}">{{hero.nowLine}}</text>
+      </div>
+
+      <div class="next">
+        <text class="nlabel">{{nextLabel}}</text>
+        <text class="ntitle">{{hero.nextTitle}}</text>
+        <text class="nsub">{{hero.nextSub}}</text>
+        <text class="dayline" if="{{hero.dayLine}}">{{hero.dayLine}}</text>
+      </div>
+      <div class="refresh" onclick="refreshSchool">
+        <text class="refresh-t {{refreshCls}}">{{refreshText}}</text>
+      </div>
+      <text class="more" if="{{rows.length > 0}}">⌄</text>
+
+      <text class="h" if="{{rows.length > 0}}">{{listTitle}}</text>
+      <div class="row" for="{{rows}}">
+        <text class="time {{$item.tcls}}">{{$item.start}}</text>
+        <div class="dotbox">
+          <div class="{{$item.dot}}"></div>
+        </div>
+        <div class="col">
+          <text class="subj {{$item.scls}}">{{$item.subject}}</text>
+          <text class="room" if="{{$item.room}}">каб. {{$item.room}}</text>
+        </div>
+      </div>
+
+      <text class="h" if="{{gradeRows.length > 0}}">НЕДАВНИЕ ОЦЕНКИ</text>
+      <div class="grow" for="{{gradeRows}}">
+        <div class="tile">
+          <text class="gv {{$item.a.cls}}">{{$item.a.value}}</text>
+          <text class="gs">{{$item.a.subject}}</text>
+        </div>
+        <div class="tile" if="{{$item.b}}">
+          <text class="gv {{$item.b.cls}}">{{$item.b.value}}</text>
+          <text class="gs">{{$item.b.subject}}</text>
+        </div>
+      </div>
+
+      <text class="h" if="{{avgRows.length > 0}}">СРЕДНИЙ БАЛЛ</text>
+      <div class="arow" for="{{avgRows}}">
+        <text class="asubj">{{$item.subject}}</text>
+        <text class="aval {{$item.cls}}">{{$item.value}}</text>
+      </div>
+
+      <text class="foot">{{foot}}</text>
+      <text class="dbg" if="{{!hasData}}">{{dbg}}</text>
+    </scroll>
+  </div>
+</template>
+
+<script>
+import storage from '@system.storage'
+import vibrator from '@system.vibrator'
+import interconnect from '@system.interconnect'
+import { buildView, parseIncoming, parseStatus, describeIncoming } from '../../common/school'
+
+const KEY = 'school'
+const TRACK = 176 // progress track width, px
+let school = null
+let conn = null
+let timer = null
+let listSig = ''
+let refreshTimer = null
+// link diagnostics, shown in small print at the bottom
+const link = { state: '…', asked: 0, askFail: '', got: 0, last: '', ack: '' }
+
+export default {
+  private: {
+    date: '',
+    clock: '',
+    hero: { big: '', bigCls: 'b3', unit: '', progress: -1, nowLine: '', nextTitle: '', nextSub: '', dayLine: '' },
+    heroLabel: '',
+    nextLabel: '',
+    barW: 0,
+    listTitle: '',
+    rows: [],
+    avgRows: [],
+    gradeRows: [],
+    foot: '',
+    dbg: '',
+    hasData: false,
+    topMarks: [],
+    refreshText: '↻  Обновить дневник',
+    refreshCls: '',
+  },
+
+  onInit() {
+    this.load()
+    this.connect()
+  },
+
+  onShow() {
+    this.refresh()
+    this.tick()
+    this.requestSync()
+    this.askUntilData(6)
+  },
+
+  /** Without data, ask the phone again every 20 s (a few times) — it may have been asleep. */
+  askUntilData(left) {
+    if (school || left <= 0) return
+    setTimeout(() => {
+      if (!school) {
+        this.requestSync()
+        this.askUntilData(left - 1)
+      }
+    }, 20000)
+  },
+
+  // Screen off / app in background: no timers, no redraws.
+  onHide() {
+    this.stopTick()
+  },
+
+  onDestroy() {
+    this.stopTick()
+  },
+
+  /** Redraw exactly when the minute changes (the clock and countdown are per-minute). */
+  tick() {
+    this.stopTick()
+    const delay = 60000 - (Date.now() % 60000) + 150
+    timer = setTimeout(() => {
+      this.refresh()
+      this.tick()
+    }, delay)
+  },
+
+  stopTick() {
+    if (timer) clearTimeout(timer)
+    timer = null
+  },
+
+  load() {
+    storage.get({
+      key: KEY,
+      default: '',
+      success: v => {
+        const data = v ? parseIncoming(v) : null
+        if (data) school = data
+        this.refresh()
+      },
+      fail: () => this.refresh(),
+    })
+  },
+
+  // Phone <-> band link (through Notify for Xiaomi). The phone sends the whole
+  // data JSON; the band asks for it with {"t":"sync"} whenever the app opens.
+  connect() {
+    try {
+      conn = interconnect.instance()
+      conn.onmessage = msg => this.onMessage(msg && msg.data !== undefined ? msg.data : msg)
+      conn.onopen = () => {
+        link.state = 'открыта'
+        this.showLink()
+        this.requestSync()
+      }
+      conn.onerror = e => {
+        link.state = 'ошибка ' + ((e && e.code) || '')
+        this.showLink()
+      }
+      conn.onclose = e => {
+        link.state = 'закрыта ' + ((e && e.code) || '')
+        this.showLink()
+      }
+      conn.getReadyState({
+        success: d => {
+          link.state = d && d.status === 1 ? 'есть' : 'нет (' + (d && d.status) + ')'
+          this.showLink()
+          if (d && d.status === 1) this.requestSync()
+        },
+        fail: (d, code) => {
+          link.state = 'не узнать (' + code + ')'
+          this.showLink()
+        },
+      })
+    } catch (e) {
+      conn = null
+      link.state = 'не создана'
+      this.showLink()
+    }
+  },
+
+  requestSync() {
+    if (!conn) return
+    link.asked++
+    try {
+      conn.send({
+        data: { t: 'sync' },
+        success: () => {
+          link.askFail = ''
+          this.showLink()
+        },
+        fail: d => {
+          link.askFail = ' ✗' + ((d && d.code) || '')
+          this.showLink()
+        },
+      })
+    } catch (e) {
+      link.askFail = ' ✗исключение'
+    }
+    this.showLink()
+  },
+
+  showLink() {
+    this.dbg = 'связь: ' + link.state + ' · запросов ' + link.asked + link.askFail +
+      ' · пришло ' + link.got + (link.last ? ' · ' + link.last : '') + (link.ack ? ' · ' + link.ack : '')
+  },
+
+  onMessage(raw) {
+    link.got++
+    link.last = describeIncoming(raw)
+    this.showLink()
+    const status = parseStatus(raw)
+    if (status !== null) {
+      this.setRefresh(status, 'busy')
+      return
+    }
+    const data = parseIncoming(raw)
+    if (!data) return
+    if (refreshTimer) {
+      clearTimeout(refreshTimer)
+      refreshTimer = null
+      const d = new Date()
+      this.setRefresh('✓  Обновлено в ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2), 'ok')
+    }
+    school = data
+    storage.set({ key: KEY, value: JSON.stringify(data) })
+    this.refresh()
+    // tell the phone it arrived, so its "Браслет" line can say so
+    try {
+      conn.send({
+        data: { t: 'ack', u: data.u || 0 },
+        success: () => {
+          link.ack = 'ответ ✓'
+          this.showLink()
+        },
+        fail: d => {
+          link.ack = 'ответ ✗' + ((d && d.code) || '')
+          this.showLink()
+        },
+      })
+    } catch (e) {}
+  },
+
+  /** "Обновить дневник": the phone re-downloads «Моя школа» and sends the result back. */
+  refreshSchool() {
+    if (refreshTimer) return
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {}
+    if (!conn) {
+      this.setRefresh('Нет связи с телефоном', 'err')
+      return
+    }
+    this.setRefresh('Обновляю дневник…', 'busy')
+    try {
+      conn.send({
+        data: { t: 'refresh' },
+        success: () => {},
+        fail: () => this.setRefresh('Телефон недоступен', 'err'),
+      })
+    } catch (e) {}
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null
+      this.setRefresh('Телефон не ответил. Открой «Уроки» на нём', 'err')
+    }, 30000)
+  },
+
+  setRefresh(text, cls) {
+    this.refreshText = text
+    this.refreshCls = cls
+    if (cls === 'err' && refreshTimer) {
+      clearTimeout(refreshTimer)
+      refreshTimer = null
+    }
+  },
+
+  /** Tap on the big number: ask the phone for fresh data, with a short buzz as feedback. */
+  tapRefresh() {
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {}
+    this.requestSync()
+  },
+
+  refresh() {
+    this.hasData = !!school
+    const v = buildView(school, new Date())
+    this.date = v.date
+    this.clock = v.clock
+    this.hero = v.hero
+    this.heroLabel = v.hero.label.toUpperCase()
+    this.nextLabel = v.hero.nextLabel.toUpperCase()
+    this.barW = Math.max(8, Math.round(TRACK * Math.max(0, v.hero.progress)))
+    // Lists are the expensive part to redraw: only touch them when they changed.
+    const sig = JSON.stringify([v.listTitle, v.rows, v.avgRows, v.gradeRows, v.topMarks, v.foot])
+    if (sig !== listSig) {
+      listSig = sig
+      this.topMarks = v.topMarks
+      this.listTitle = v.listTitle
+      this.rows = v.rows
+      this.avgRows = v.avgRows
+      this.gradeRows = v.gradeRows
+      this.foot = v.foot
+    }
+  },
+}
+</script>
+
+<style>
+/* Night school board for the Mi Band 10 (212x520 AMOLED, 1.72"):
+   pure black (dark pixels cost no battery), warm chalk text, one highlighter accent (#d7f75b).
+   Type is sized for the wrist: nothing below 15px, secondary text 17-19px. */
+.page {
+  width: 212px;
+  height: 520px;
+  background-color: #000000;
+}
+.scroll {
+  width: 212px;
+  height: 520px;
+  flex-direction: column;
+  padding: 28px 10px 80px 10px;
+}
+.head {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 8px;
+}
+.date {
+  font-size: 17px;
+  color: #8d8f98;
+}
+.clock {
+  font-size: 18px;
+  color: #f1eee6;
+  font-weight: bold;
+}
+
+/* ---- glance (first screen) */
+.glance {
+  flex-direction: column;
+  padding: 14px 8px 0 8px;
+}
+.label {
+  font-size: 16px;
+  color: #d7f75b;
+  font-weight: bold;
+}
+.bigrow {
+  flex-direction: row;
+  align-items: flex-end;
+}
+.b1 {
+  font-size: 96px;
+  line-height: 102px;
+  font-weight: bold;
+  color: #f1eee6;
+}
+.b2 {
+  font-size: 64px;
+  line-height: 86px;
+  font-weight: bold;
+  color: #f1eee6;
+}
+.b3 {
+  font-size: 60px;
+  line-height: 82px;
+  font-weight: bold;
+  color: #f1eee6;
+}
+.unit {
+  font-size: 24px;
+  color: #8d8f98;
+  margin-left: 6px;
+  margin-bottom: 16px;
+}
+.track {
+  width: 176px;
+  height: 10px;
+  border-radius: 5px;
+  background-color: #222329;
+  margin-top: 6px;
+}
+.fill {
+  height: 10px;
+  border-radius: 5px;
+  background-color: #d7f75b;
+}
+.nowline {
+  font-size: 18px;
+  color: #b4b6bd;
+  margin-top: 10px;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+/* ---- next */
+.next {
+  flex-direction: column;
+  margin-top: 16px;
+  padding: 14px 14px 16px 14px;
+  border-radius: 26px;
+  background-color: #121317;
+}
+.nlabel {
+  font-size: 15px;
+  color: #8d8f98;
+  font-weight: bold;
+}
+.ntitle {
+  font-size: 28px;
+  font-weight: bold;
+  color: #f1eee6;
+  margin-top: 2px;
+  lines: 2;
+  text-overflow: ellipsis;
+}
+.nsub {
+  font-size: 17px;
+  color: #8d8f98;
+  margin-top: 2px;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+.dayline {
+  font-size: 17px;
+  color: #c9e86a;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top-width: 1px;
+  border-color: #24252b;
+}
+.more {
+  font-size: 22px;
+  color: #3e4047;
+  text-align: center;
+  margin-top: 8px;
+}
+
+/* ---- lists */
+.h {
+  font-size: 15px;
+  color: #8d8f98;
+  font-weight: bold;
+  margin-top: 22px;
+  margin-bottom: 4px;
+  padding-left: 8px;
+}
+.row {
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 8px;
+}
+.time {
+  width: 50px;
+  flex-shrink: 0;
+  font-size: 19px;
+  color: #8d8f98;
+}
+.dotbox {
+  width: 16px;
+  height: 22px;
+  flex-shrink: 0;
+  justify-content: center;
+  align-items: center;
+}
+.dnow {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background-color: #d7f75b;
+}
+.dnext {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  border-width: 2px;
+  border-color: #f1eee6;
+}
+.dpast {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: #3a3c44;
+}
+.col {
+  flex-direction: column;
+  flex: 1;
+  margin-left: 4px;
+}
+.subj {
+  font-size: 20px;
+  color: #f1eee6;
+  lines: 2;
+  text-overflow: ellipsis;
+}
+.room {
+  font-size: 16px;
+  color: #6b6e77;
+}
+.past {
+  color: #4e5058;
+}
+.now {
+  color: #d7f75b;
+}
+
+.arow {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 8px;
+}
+.asubj {
+  flex: 1;
+  font-size: 19px;
+  color: #f1eee6;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+.aval {
+  font-size: 24px;
+  font-weight: bold;
+  margin-left: 8px;
+}
+
+.grow {
+  flex-direction: row;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+.tile {
+  width: 92px;
+  height: 78px;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: 14px;
+  border-radius: 20px;
+  background-color: #121317;
+}
+.gv {
+  font-size: 34px;
+  font-weight: bold;
+}
+.gs {
+  font-size: 16px;
+  color: #8d8f98;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+.g5 {
+  color: #7be39b;
+}
+.g4 {
+  color: #86b8ff;
+}
+.g3 {
+  color: #ffc46b;
+}
+.g2 {
+  color: #ff7b6e;
+}
+.gx {
+  color: #a6abba;
+}
+/* ---- newest marks strip (top) */
+.marks {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 10px 4px 2px 4px;
+}
+.mk {
+  width: 40px;
+  height: 48px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background-color: #121317;
+}
+.mkv {
+  font-size: 24px;
+  font-weight: bold;
+  line-height: 26px;
+}
+.mks {
+  font-size: 13px;
+  color: #8d8f98;
+}
+
+/* ---- refresh the diary */
+.refresh {
+  margin-top: 10px;
+  padding: 12px 10px;
+  border-radius: 22px;
+  border-width: 1px;
+  border-color: #2a2c33;
+  justify-content: center;
+}
+.refresh-t {
+  font-size: 16px;
+  color: #b4b6bd;
+  text-align: center;
+  lines: 2;
+}
+.busy {
+  color: #d7f75b;
+}
+.ok {
+  color: #7be39b;
+}
+.err {
+  color: #ff7b6e;
+}
+
+.dbg {
+  font-size: 15px;
+  color: #5a5d66;
+  margin-top: 10px;
+  text-align: center;
+}
+.foot {
+  font-size: 15px;
+  color: #4e5058;
+  margin-top: 18px;
+  text-align: center;
+}
+</style>

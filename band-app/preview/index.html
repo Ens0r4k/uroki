@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Band preview</title>
+<style>
+  body { margin: 0; background: #2a2b30; font-family: "MiSans", "Roboto", system-ui, sans-serif; color: #fff; }
+  .wrap { display: flex; gap: 28px; padding: 24px; flex-wrap: wrap; }
+  .cap { font: 13px system-ui; color: #aaa; margin-bottom: 8px; text-align: center; }
+  /* Mi Band 10 screen: 212x520, rounded */
+  .screen { width: 212px; height: 520px; border-radius: 64px; overflow: hidden; background: #000; box-shadow: 0 0 0 10px #111, 0 0 0 11px #333; }
+  /* quick-app defaults: div = flex row, text = block */
+  :where(.screen div, .screen scroll) { display: flex; flex-direction: row; box-sizing: border-box; flex-shrink: 0; }
+  :where(.screen div) { border-style: solid; border-width: 0; }
+  :where(.screen text) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen .subj { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .screen .ntitle { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  :where(.screen scroll) { overflow-y: auto; scrollbar-width: none; }
+</style>
+<style id="ux"></style>
+</head>
+<body>
+<div class="wrap" id="wrap"></div>
+<script type="module">
+import { buildView } from '../src/common/school.js'
+const ux = await (await fetch('../src/pages/index/index.ux')).text()
+document.getElementById('ux').textContent = ux.split('<style>')[1].split('</style>')[0]
+
+const today = new Date()
+const dow = (today.getDay() || 7)
+const iso = d => d.toISOString().slice(0, 10)
+const day = n => iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - n))
+const data = {
+  v: 1, u: Date.now() - 20 * 60000,
+  d: { [dow]: [['Алгебра','301','08:30','09:15'],['Русский язык','112','09:25','10:10'],['Физика','214','10:20','11:05'],
+               ['История','','11:15','12:00'],['Английский','305','12:10','12:55'],['Геометрия','301','13:05','13:50']],
+       [dow % 7 + 1]: [['Литература','210','08:30','09:15'],['Химия','','09:25','10:10']] },
+  g: [['Алгебра','5',day(0)],['Физика','4',day(1)],['Русский язык','3',day(2)],['История','5',day(3)],['Английский','2',day(4)],['Геометрия','5',day(5)]],
+}
+const at = (h, m) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, m)
+const cases = [['Идёт урок (10:41)', at(10, 41)], ['Перемена (11:08)', at(11, 8)], ['Утро (07:20)', at(7, 20)], ['После уроков (15:30)', at(15, 30)]]
+
+const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
+for (const [cap, t] of cases) {
+  const v = buildView(data, t)
+  const html = `
+  <div class="page"><scroll class="scroll">
+    <div class="head"><text class="date">${esc(v.date)}</text><text class="clock">${esc(v.clock)}</text></div>
+    ${v.topMarks.length ? `<div class="marks">${v.topMarks.map(m => `<div class="mk"><text class="mkv ${m.cls}">${m.value}</text><text class="mks">${esc(m.subject)}</text></div>`).join('')}</div>` : ''}
+    <div class="glance">
+      <text class="label">${esc(v.hero.label.toUpperCase())}</text>
+      <div class="bigrow"><text class="${v.hero.bigCls}">${esc(v.hero.big)}</text>${v.hero.unit ? `<text class="unit">${v.hero.unit}</text>` : ''}</div>
+      ${v.hero.progress >= 0 ? `<div class="track"><div class="fill" style="width:${Math.max(8, Math.round(176 * v.hero.progress))}px"></div></div>` : ''}
+      ${v.hero.nowLine ? `<text class="nowline">${esc(v.hero.nowLine)}</text>` : ''}
+    </div>
+    <div class="next">
+      <text class="nlabel">${esc(v.hero.nextLabel.toUpperCase())}</text>
+      <text class="ntitle">${esc(v.hero.nextTitle)}</text>
+      <text class="nsub">${esc(v.hero.nextSub)}</text>
+      ${v.hero.dayLine ? `<text class="dayline">${esc(v.hero.dayLine)}</text>` : ''}
+    </div>
+    <div class="refresh"><text class="refresh-t">↻  Обновить дневник</text></div>
+    ${v.rows.length ? '<text class="more">⌄</text>' : ''}
+    ${v.rows.length ? `<text class="h">${esc(v.listTitle)}</text>` : ''}
+    ${v.rows.map(r => `<div class="row"><text class="time ${r.tcls}">${r.start}</text><div class="dotbox"><div class="${r.dot}"></div></div>
+      <div class="col"><text class="subj ${r.scls}">${esc(r.subject)}</text>${r.room ? `<text class="room">каб. ${esc(r.room)}</text>` : ''}</div></div>`).join('')}
+    ${v.gradeRows.length ? '<text class="h">НЕДАВНИЕ ОЦЕНКИ</text>' : ''}
+    ${v.gradeRows.map(p => `<div class="grow">${[p.a, p.b].filter(Boolean).map(g => `<div class="tile"><text class="gv ${g.cls}">${g.value}</text><text class="gs">${esc(g.subject)}</text></div>`).join('')}</div>`).join('')}
+    ${v.avgRows.length ? '<text class="h">СРЕДНИЙ БАЛЛ</text>' : ''}
+    ${v.avgRows.map(a => `<div class="arow"><text class="asubj">${esc(a.subject)}</text><text class="aval ${a.cls}">${a.value}</text></div>`).join('')}
+    <text class="foot">${esc(v.foot)}</text>
+  </scroll></div>`
+  const box = document.createElement('div')
+  box.innerHTML = `<div class="cap">${cap}</div><div class="screen">${html}</div>`
+  document.getElementById('wrap').appendChild(box)
+}
+</script>
+</body>
+</html>

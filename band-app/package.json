@@ -1,0 +1,14 @@
+{
+  "name": "uroki-band",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Mi Band 10 app: next lesson and grades",
+  "scripts": {
+    "build": "aiot build --enable-jsc",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "@aiot-toolkit/jsc": "^1.0.10",
+    "aiot-toolkit": "2.0.5"
+  }
+}

@@ -1,0 +1,77 @@
+package com.school.urokiband
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+/** Renders the real screens to PNG files (build/screens) to check the design. Not an assertion test. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenshotTest {
+    private val out = File("build/screens").apply { mkdirs() }
+    private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
+
+    private fun seed() {
+        val now = LocalDateTime.now()
+        val names = listOf("Алгебра" to "301", "Русский язык" to "112", "Физика" to "214",
+            "История" to "", "Английский" to "305", "Геометрия" to "301")
+        // put "now" in the middle of the 3rd lesson so every state is visible
+        var t = now.toLocalTime().minusMinutes(2 * 55 + 20)
+        val today = names.map { (s, r) -> Lesson(s, r, t.format(hhmm), t.plusMinutes(45).format(hhmm)).also { t = t.plusMinutes(55) } }
+        val d = LocalDate.now()
+        val grades = listOf(
+            Grade("Алгебра", "5", d.toString()), Grade("Физика", "4", d.minusDays(1).toString()),
+            Grade("Русский язык", "3", d.minusDays(2).toString()), Grade("Алгебра", "4", d.minusDays(3).toString()),
+            Grade("История", "5", d.minusDays(4).toString()), Grade("Физика", "5", d.minusDays(5).toString()),
+            Grade("Английский", "2", d.minusDays(6).toString()),
+        )
+        Repo.save(RuntimeEnvironment.getApplication(), SchoolData(days = mapOf(d.dayOfWeek.value to today), grades = grades))
+    }
+
+    private fun shoot(v: View, name: String, w: Int, h: Int) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).also { it.drawColor(0xFF000000.toInt()); v.draw(it) }
+        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun screens() {
+        seed()
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        val a = c.get()
+        val root = a.window.decorView
+        shoot(root, "app_schedule", root.width.coerceAtLeast(1233), root.height.coerceAtLeast(2673))
+        a.findViewById<View>(R.id.tab_grades).performClick()
+        shoot(root, "app_grades", root.width.coerceAtLeast(1233), root.height.coerceAtLeast(2673))
+
+        val ctx = RuntimeEnvironment.getApplication()
+        val data = Repo.load(ctx)
+        val now = LocalDateTime.now()
+        val dens = ctx.resources.displayMetrics.density
+        for ((name, hdp) in listOf("widget_4x2" to 185, "widget_4x3" to 260)) {
+            val rv = WidgetUpdater.buildViews(ctx, data, computeStatus(data, now), now, hdp)
+            val host = FrameLayout(ctx)
+            val v = rv.apply(ctx, host)
+            host.addView(v)
+            shoot(host, name, (360 * dens).toInt(), (hdp * dens).toInt())
+        }
+        c.pause().stop().destroy()
+    }
+}

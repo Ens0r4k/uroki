@@ -1,0 +1,20 @@
+{
+  "package": "com.school.urokiband",
+  "name": "Уроки",
+  "versionName": "1.4.0",
+  "versionCode": 140,
+  "minPlatformVersion": 1000,
+  "icon": "/common/logo.png",
+  "deviceTypeList": ["watch"],
+  "features": [
+    { "name": "system.storage" },
+    { "name": "system.interconnect" },
+    { "name": "system.vibrator" }
+  ],
+  "config": { "logLevel": "warn", "designWidth": 212 },
+  "router": {
+    "entry": "pages/index",
+    "pages": { "pages/index": { "component": "index" } }
+  },
+  "display": { "backgroundColor": "#000000" }
+}

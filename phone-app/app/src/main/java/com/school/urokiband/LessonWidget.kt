@@ -1,0 +1,178 @@
+package com.school.urokiband
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class LessonWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
+        WidgetUpdater.updateAll(ctx)
+    }
+
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: Bundle) {
+        WidgetUpdater.updateAll(ctx) // resized: show more or fewer rows
+    }
+
+    override fun onDisabled(ctx: Context) {
+        WidgetUpdater.updateAll(ctx) // no widgets left -> cancels the alarm
+    }
+
+    override fun onReceive(ctx: Context, intent: Intent) {
+        super.onReceive(ctx, intent)
+        when (intent.action) {
+            WidgetUpdater.ACTION_TICK,
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED -> {
+                WidgetUpdater.updateAll(ctx)
+                AfterLesson.schedule(ctx)
+            }
+        }
+    }
+}
+
+fun gradeColorRes(v: String) = when (v) {
+    "5" -> R.color.grade5
+    "4" -> R.color.grade4
+    "3" -> R.color.grade3
+    "2", "1" -> R.color.grade2
+    else -> R.color.dim
+}
+
+/** Chronometer base (elapsedRealtime clock) for a countdown that reaches 0:00 at [target]. */
+fun countdownBase(target: LocalDateTime, now: LocalDateTime = LocalDateTime.now()): Long {
+    val ms = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() -
+        now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    return SystemClock.elapsedRealtime() + ms
+}
+
+object WidgetUpdater {
+    const val ACTION_TICK = "com.school.urokiband.TICK"
+
+    fun updateAll(ctx: Context) {
+        val mgr = AppWidgetManager.getInstance(ctx)
+        val ids = mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java))
+        val data = Repo.load(ctx)
+        val now = LocalDateTime.now()
+        val st = computeStatus(data, now)
+        for (id in ids) {
+            val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            mgr.updateAppWidget(id, buildViews(ctx, data, st, now, if (h > 0) h else 180))
+        }
+        schedule(ctx, st, ids.isNotEmpty())
+    }
+
+    fun buildViews(ctx: Context, data: SchoolData, st: DayStatus, now: LocalDateTime, heightDp: Int): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_lesson)
+        val m = widgetModel(data, st, now)
+
+        v.setTextViewText(R.id.w_date, m.dateLine)
+        v.setTextViewText(R.id.w_step, m.step)
+        v.setTextViewText(R.id.w_label, m.label.uppercase())
+        v.setTextViewText(R.id.w_title, m.title)
+        v.setTextViewText(R.id.w_sub, m.sub)
+
+        // countdown (ticks by itself) or a word ("Всё", "Отдых")
+        if (m.target != null) {
+            v.setViewVisibility(R.id.w_cd, View.VISIBLE)
+            v.setViewVisibility(R.id.w_cd_text, View.GONE)
+            v.setChronometer(R.id.w_cd, countdownBase(m.target, now), null, true)
+            v.setChronometerCountDown(R.id.w_cd, true)
+        } else {
+            v.setViewVisibility(R.id.w_cd, View.GONE)
+            v.setViewVisibility(R.id.w_cd_text, View.VISIBLE)
+            v.setTextViewText(R.id.w_cd_text, m.bigText)
+        }
+        v.setTextViewText(R.id.w_cd_label, m.cdLabel)
+
+        // the day ribbon: one segment per lesson; done = chalk, the current one fills in accent
+        v.removeAllViews(R.id.w_rail)
+        val hasRail = m.rail.isNotEmpty()
+        v.setViewVisibility(R.id.w_rail, if (hasRail) View.VISIBLE else View.GONE)
+        m.rail.forEachIndexed { i, fill ->
+            val seg = RemoteViews(ctx.packageName, if (i == m.railNow || fill < 1f) R.layout.widget_seg_now else R.layout.widget_seg_done)
+            seg.setProgressBar(R.id.seg, 1000, (fill * 1000).toInt(), false)
+            v.addView(R.id.w_rail, seg)
+        }
+        v.setTextViewText(R.id.w_rail_start, m.railStart)
+        v.setTextViewText(R.id.w_rail_end, m.railEnd)
+        v.setTextViewText(R.id.w_next, m.nextLine)
+
+        // right column: what's after (rest of today, or the next school day)
+        val maxUp = ((heightDp - 150) / 17).coerceIn(2, 7)
+        val more = m.upcoming.size - maxUp
+        v.setTextViewText(R.id.w_up_title, m.upcomingTitle.uppercase() + if (more > 0) "  ·  +$more" else "")
+        v.removeAllViews(R.id.w_up)
+        if (m.upcoming.isEmpty()) {
+            v.addView(R.id.w_up, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "—", R.color.dim))
+        } else {
+            m.upcoming.take(maxUp).forEach { v.addView(R.id.w_up, upRow(ctx, it.start, it.subject, R.color.chalk)) }
+        }
+
+        // latest marks: big coloured digit + 3-letter subject
+        v.removeAllViews(R.id.w_marks)
+        val marks = data.grades.sortedByDescending { it.date }.take(4)
+        v.setViewVisibility(R.id.w_marks, if (marks.isEmpty()) View.GONE else View.VISIBLE)
+        marks.forEach { g ->
+            val chip = RemoteViews(ctx.packageName, R.layout.widget_mark)
+            chip.setTextViewText(R.id.m_value, g.value)
+            chip.setTextColor(R.id.m_value, ctx.getColor(gradeColorRes(g.value)))
+            chip.setTextViewText(R.id.m_subj, g.subject.take(3))
+            v.addView(R.id.w_marks, chip)
+        }
+
+        // Tap anywhere -> Gemini (camera if available); tap the header -> this app.
+        val gemini = PendingIntent.getActivity(
+            ctx, 2, Intent(ctx, OpenGeminiActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val app = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        v.setOnClickPendingIntent(R.id.w_root, gemini)
+        v.setOnClickPendingIntent(R.id.w_header, app)
+        return v
+    }
+
+    private fun upRow(ctx: Context, time: String, subject: String, color: Int) =
+        RemoteViews(ctx.packageName, R.layout.widget_next_row).apply {
+            setTextViewText(R.id.n_time, time)
+            setTextViewText(R.id.n_subj, subject)
+            setTextColor(R.id.n_subj, ctx.getColor(color))
+        }
+
+    /** Wake up exactly when a lesson starts/ends so the widget is never stale. */
+    private fun schedule(ctx: Context, st: DayStatus, hasWidgets: Boolean) {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getBroadcast(
+            ctx, 1, Intent(ctx, LessonWidget::class.java).setAction(ACTION_TICK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        if (!hasWidgets) {
+            am.cancel(pi); return
+        }
+        val at = st.validUntil.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1_000
+        val progressTick = System.currentTimeMillis() + 5 * 60_000
+        if (st.current != null && progressTick < at) {
+            // During a lesson: cheap, inexact refresh so the progress bar moves.
+            am.set(AlarmManager.RTC, progressTick, pi)
+        } else if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pi)
+        } else {
+            am.setWindow(AlarmManager.RTC, at, 60_000, pi)
+        }
+    }
+}

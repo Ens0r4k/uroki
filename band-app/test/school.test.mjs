@@ -1,0 +1,118 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildView, parseIncoming, parseStatus } from '../src/common/school.js'
+
+// Monday 30 Nov 2026
+const data = {
+  v: 1,
+  u: new Date(2026, 10, 30, 7, 5).getTime(),
+  d: {
+    1: [['Физика', '214', '09:25', '10:10'], ['Алгебра', '301', '08:30', '09:15']],
+    3: [['История', '', '08:30', '09:15']],
+  },
+  g: [['Алгебра', '5', '2026-11-30'], ['Русский язык', '4', '2026-11-29'], ['Физика', '3', '2026-11-28']],
+}
+const at = (h, m, day = 30) => new Date(2026, 10, day, h, m)
+
+test('before school: countdown to the first lesson', () => {
+  const v = buildView(data, at(7, 0))
+  assert.equal(v.hero.label, 'До 1-го урока')
+  assert.equal(v.hero.big, '1:30')
+  assert.equal(v.hero.unit, 'ч')
+  assert.equal(v.hero.nextTitle, 'Алгебра')
+  assert.equal(v.hero.nextSub, 'каб. 301 · 08:30–09:15')
+  assert.equal(v.hero.progress, -1)
+  assert.equal(v.date, 'Пн, 30 ноября')
+  assert.equal(v.foot, 'обновлено 30.11 в 07:05')
+})
+
+test('during a lesson: minutes to the bell + progress', () => {
+  const v = buildView(data, at(8, 40))
+  assert.equal(v.hero.label, 'До звонка')
+  assert.equal(v.hero.big, '35')
+  assert.equal(v.hero.unit, 'мин')
+  assert.ok(Math.abs(v.hero.progress - 10 / 45) < 1e-9)
+  assert.equal(v.hero.nextTitle, 'Физика')
+  assert.deepEqual(v.rows.map(r => [r.state, r.dot]), [['now', 'dnow'], ['next', 'dnext']])
+  assert.equal(v.listTitle, 'СЕГОДНЯ')
+  assert.equal(v.hero.dayLine, 'домой в 10:10')
+  assert.deepEqual(v.rows.map(r => [r.tcls, r.scls]), [['now', 'now'], ['now', '']])
+})
+
+test('last lesson says go home', () => {
+  const v = buildView(data, at(9, 30))
+  assert.equal(v.hero.nextTitle, 'Домой')
+})
+
+test('break', () => {
+  const v = buildView(data, at(9, 20))
+  assert.equal(v.hero.label, 'До урока')
+  assert.equal(v.hero.big, '5')
+})
+
+test('after school: list switches to the next school day', () => {
+  const v = buildView(data, at(12, 0))
+  assert.equal(v.hero.big, 'Всё')
+  assert.equal(v.hero.nextLabel, 'В ср')
+  assert.equal(v.hero.nextTitle, 'История')
+  assert.equal(v.listTitle, 'СР')
+  assert.deepEqual(v.rows.map(r => r.subject), ['История'])
+  assert.equal(v.hero.dayLine, '1 урок, до 09:15')
+})
+
+test('tuesday says tomorrow', () => {
+  const v = buildView(data, new Date(2026, 11, 1, 10, 0)) // Tue 1 Dec, no lessons
+  assert.equal(v.hero.label, 'Сегодня')
+  assert.equal(v.hero.big, 'Отдых')
+  assert.equal(v.hero.nextLabel, 'Завтра')
+  assert.equal(v.listTitle, 'ЗАВТРА')
+})
+
+test('grades as tiles, two per row, newest first', () => {
+  const v = buildView(data, at(7, 0))
+  assert.equal(v.gradeRows.length, 2)
+  assert.deepEqual([v.gradeRows[0].a.value, v.gradeRows[0].a.cls, v.gradeRows[0].b.subject], ['5', 'g5', 'Русск.'])
+  assert.equal(v.gradeRows[1].b, null)
+})
+
+test('nothing from the phone yet', () => {
+  const v = buildView(null, at(7, 0))
+  assert.equal(v.hero.big, 'Жду')
+  assert.equal(v.hero.nextTitle, 'Открой «Уроки» на телефоне')
+  assert.equal(v.rows.length, 0)
+})
+
+test('phone sent an empty schedule', () => {
+  const v = buildView({ v: 1, d: {}, g: [] }, at(7, 0))
+  assert.equal(v.hero.big, 'Пусто')
+})
+
+test('parseIncoming: bytes, wrappers', () => {
+  const json = JSON.stringify(data)
+  const bytes = Array.from(new TextEncoder().encode(json))
+  assert.equal(parseIncoming(bytes).d[1].length, 2)
+  assert.equal(parseIncoming(new Uint8Array(bytes)).d[1].length, 2)
+  assert.equal(parseIncoming({ data: json }).d[1].length, 2)
+  assert.equal(parseIncoming({ data: { data: data } }).d[1].length, 2)
+})
+
+test('newest marks for the top strip', () => {
+  const v = buildView(data, at(7, 0))
+  assert.deepEqual(v.topMarks, [
+    { value: '5', cls: 'g5', subject: 'Алг' },
+    { value: '4', cls: 'g4', subject: 'Рус' },
+    { value: '3', cls: 'g3', subject: 'Физ' },
+  ])
+})
+
+test('status messages from the phone', () => {
+  assert.equal(parseStatus(JSON.stringify({ t: 'status', text: 'Обновляю дневник…' })), 'Обновляю дневник…')
+  assert.equal(parseStatus({ data: { t: 'status', text: 'ok' } }), 'ok')
+  assert.equal(parseStatus(JSON.stringify(data)), null)
+})
+
+test('parseIncoming', () => {
+  assert.equal(parseIncoming('nope'), null)
+  assert.equal(parseIncoming({ t: 'sync' }), null)
+  assert.equal(parseIncoming(JSON.stringify(data)).d[1].length, 2)
+})

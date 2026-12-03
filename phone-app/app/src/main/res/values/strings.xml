@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Уроки</string>
+    <string name="widget_name">Следующий урок</string>
+    <string name="widget_description">Какой урок сейчас и следующий, последние оценки</string>
+</resources>

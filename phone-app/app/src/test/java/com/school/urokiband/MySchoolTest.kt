@@ -1,0 +1,139 @@
+package com.school.urokiband
+
+import org.json.JSONArray
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.LocalDate
+
+class MySchoolTest {
+    // Shape taken from OpenSchool-Bridge test fixtures (datamart response).
+    private val resp = JSONArray(
+        """
+        [
+          {"obj_type":"student_lessons","interval_id":"492026","data":[
+            {"lesson_id":"l1","subject_name":"Алгебра","start_datetime":"2026-11-30 08:30:00.0","end_datetime":"2026-11-30 09:15:00.0","room":"301"},
+            {"lesson_id":"l2","subject_name":"Физика","start_datetime":"2026-11-30 09:25:00.0","end_datetime":"2026-11-30 10:10:00.0","room":"-"},
+            {"lesson_id":"l3","subject_name":"История","start_datetime":"2026-12-02 08:30:00.0","end_datetime":"2026-12-02 09:15:00.0","room":"12"}
+          ]},
+          {"obj_type":"student_lessons","interval_id":"502026","data":[
+            {"lesson_id":"l4","subject_name":"Химия","start_datetime":"2026-12-07 08:30:00.0","end_datetime":"2026-12-07 09:15:00.0","room":"5"},
+            {"lesson_id":"l3","subject_name":"История","start_datetime":"2026-12-02 08:30:00.0","end_datetime":"2026-12-02 09:15:00.0","room":"12"}
+          ]},
+          {"obj_type":"student_marks","interval_id":"492026","data":[
+            {"marks_id":"m1","subject_name":"Алгебра","mark_value1":"5","mark_value2":null,"mark_date":"2026-11-30"},
+            {"marks_id":"m2","subject_name":"Математика","mark_value1":"3","mark_value2":"2","mark_date":"2026-11-28"}
+          ]},
+          {"obj_type":"student_marks","interval_id":"482026","data":[
+            {"marks_id":"m1","subject_name":"Алгебра","mark_value1":"5","mark_date":"2026-11-30"},
+            {"marks_id":"m3","subject_name":"Физика","mark_value1":"4","mark_value2":"","mark_date":"2026-11-20"}
+          ]}
+        ]
+        """.trimIndent()
+    )
+
+    @Test fun weekdayTemplateUsesNearestUpcomingDate() {
+        // Today is Tuesday 1 Dec: Monday's next date is 7 Dec (Химия), not the past 30 Nov.
+        val f = MySchool.parseDatamart(resp, LocalDate.of(2026, 12, 1))
+        assertEquals(listOf("Химия"), f.days[1]!!.map { it.subject })
+        assertEquals(listOf(Lesson("История", "12", "08:30", "09:15")), f.days[3])
+        assertEquals(null, f.days[2])
+    }
+
+    @Test fun pastDateIsUsedWhenNoUpcomingOne() {
+        // Today Sunday 6 Dec: Wednesday only has 2 Dec -> fall back to it.
+        val f = MySchool.parseDatamart(resp, LocalDate.of(2026, 12, 6))
+        assertEquals("История", f.days[3]!!.single().subject)
+    }
+
+    @Test fun roomDashMeansNoRoomAndLessonsAreSorted() {
+        val f = MySchool.parseDatamart(resp, LocalDate.of(2026, 11, 30))
+        assertEquals(listOf("Алгебра", "Физика"), f.days[1]!!.map { it.subject })
+        assertEquals("", f.days[1]!![1].room)
+    }
+
+    @Test fun marksAreDedupedAndDoubleMarksSplit() {
+        val f = MySchool.parseDatamart(resp, LocalDate.of(2026, 12, 1))
+        assertEquals(
+            listOf(
+                Grade("Алгебра", "5", "2026-11-30"),
+                Grade("Математика", "3", "2026-11-28"),
+                Grade("Математика", "2", "2026-11-28"),
+                Grade("Физика", "4", "2026-11-20"),
+            ),
+            f.grades,
+        )
+    }
+
+    @Test fun weekIntervalIsIsoWeekThenYearWithoutPadding() {
+        assertEquals("492026", MySchool.interval(LocalDate.of(2026, 12, 2)))
+        assertEquals("52026", MySchool.interval(LocalDate.of(2026, 1, 28)))
+    }
+}
+
+class MySchoolFormatsTest {
+    private fun lessons(item: String) = JSONArray("""[{"obj_type":"student_lessons","interval_id":"492026","data":[$item]}]""")
+
+    @Test fun isoWithOffset() {
+        val f = MySchool.parseDatamart(lessons("""{"subject_name":"Химия","start_datetime":"2026-12-03T08:30:00","end_datetime":"2026-12-03T09:15:00","room":"5"}"""), LocalDate.of(2026, 12, 1))
+        assertEquals(listOf(Lesson("Химия", "5", "08:30", "09:15")), f.days[4])
+    }
+
+    @Test fun separateDateAndTimeAndOtherNames() {
+        val f = MySchool.parseDatamart(lessons("""{"subject":"Биология","lesson_date":"2026-12-03","start_time":"10:20","end_time":"11:05","cabinet":"12"}"""), LocalDate.of(2026, 12, 1))
+        assertEquals(listOf(Lesson("Биология", "12", "10:20", "11:05")), f.days[4])
+    }
+
+    @Test fun missingEndMeans45Minutes() {
+        val f = MySchool.parseDatamart(lessons("""{"subject_name":"ИЗО","start_datetime":"2026-12-03 12:10:00.0"}"""), LocalDate.of(2026, 12, 1))
+        assertEquals("12:55", f.days[4]!!.single().end)
+    }
+
+    @Test fun reportHasShapeButNoPeople() {
+        val f = MySchool.parseDatamart(lessons("""{"subject_name":"Физика","firstname":"Иван","lastname":"Петров","start_datetime":"x","end_datetime":"y","room":"214","comment":"секрет"}"""), LocalDate.of(2026, 12, 1))
+        assertEquals(0, f.days.size)
+        val r = f.report
+        assert(r.contains("student_lessons 492026: 1")) { r }
+        assert(r.contains("пропущено: 1")) { r }
+        assert(r.contains("start_datetime=x")) { r }
+        assert(!r.contains("Иван") && !r.contains("Петров") && !r.contains("секрет")) { r }
+    }
+}
+
+class MySchoolMarksTest {
+    private fun marks(vararg items: String) =
+        JSONArray("""[{"obj_type":"student_marks","interval_id":"492026","data":[${items.joinToString(",")}]}]""")
+    private val today = LocalDate.of(2026, 12, 3)
+
+    @Test fun twoMarksSameDayBothKeptEvenWithSameId() {
+        val f = MySchool.parseDatamart(marks(
+            """{"marks_id":"77","subject_name":"Физика","mark_value1":"2","mark_date":"2026-12-03"}""",
+            """{"marks_id":"77","subject_name":"Алгебра","mark_value1":"5","mark_date":"2026-12-03"}""",
+        ), today)
+        assertEquals(listOf("2", "5"), f.grades.map { it.value }.sorted())
+    }
+
+    @Test fun sameMarkInTwoWeeksIsCountedOnce() {
+        val m = """{"marks_id":"9","subject_name":"Физика","mark_value1":"5","mark_date":"2026-12-03"}"""
+        val resp = JSONArray("""[{"obj_type":"student_marks","data":[$m]},{"obj_type":"student_marks","data":[$m]}]""")
+        assertEquals(1, MySchool.parseDatamart(resp, today).grades.size)
+    }
+
+    @Test fun otherValueFieldsAndRussianDates() {
+        val f = MySchool.parseDatamart(marks(
+            """{"subject_name":"Химия","value":"5","date":"03.12.2026"}""",
+            """{"subject":"ИЗО","mark":"4","mark_date":"2026-12-02 00:00:00"}""",
+        ), today)
+        assertEquals(listOf(Grade("Химия", "5", "2026-12-03"), Grade("ИЗО", "4", "2026-12-02")), f.grades)
+    }
+
+    @Test fun reportListsTheWeekAndSkippedMarks() {
+        val f = MySchool.parseDatamart(marks(
+            """{"subject_name":"Физика","mark_value1":"2","mark_date":"2026-12-03"}""",
+            """{"subject_name":"Алгебра","mark_value1":null,"mark_date":"2026-12-03","weight":"2"}""",
+        ), today)
+        assert(f.report.contains("оценки за 7 дней: 03.12 Физи 2")) { f.report }
+        assert(f.report.contains("пропущено оценок: 1")) { f.report }
+        val line = f.report.lines().first { it.startsWith("пропущенная оценка: поля: ") }
+        assert(listOf("subject_name", "mark_value1", "mark_date", "weight").all { it in line }) { f.report }
+    }
+}

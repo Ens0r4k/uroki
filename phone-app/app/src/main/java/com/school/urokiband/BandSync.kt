@@ -1,0 +1,289 @@
+package com.school.urokiband
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import com.xiaomi.xms.wearable.Wearable
+import com.xiaomi.xms.wearable.auth.Permission
+import com.xiaomi.xms.wearable.exception.AppNotInstalledException
+import com.xiaomi.xms.wearable.exception.DeviceDisconnectedException
+import com.xiaomi.xms.wearable.exception.PermissionDeniedException
+import java.io.File
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * Runs in the separate ":band" process (see AndroidManifest.xml).
+ * Notify's xms-wearable-lib can throw on the main thread inside its own
+ * ServiceConnection, where we cannot catch it. In its own process such a crash
+ * only kills this service; the app and the widget keep working, and the
+ * error is shown in the band status line.
+ */
+class BandService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        installQuietCrashHandler(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        BandSync.sync(this, intent?.getBooleanExtra(EXTRA_INTERACTIVE, false) ?: false)
+        return START_NOT_STICKY
+    }
+
+    companion object {
+        private const val EXTRA_INTERACTIVE = "interactive"
+
+        /** Ask the :band process to send the current data to the band. */
+        fun request(ctx: Context, interactive: Boolean) {
+            runCatching {
+                ctx.startService(Intent(ctx, BandService::class.java).putExtra(EXTRA_INTERACTIVE, interactive))
+            }
+        }
+    }
+}
+
+/**
+ * For the ":band" process (band link + background sync): save the crash for the app to show,
+ * then exit silently instead of the system "app has stopped" dialog.
+ */
+fun installQuietCrashHandler(ctx: Context) {
+    val app = ctx.applicationContext
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { t, e ->
+        runCatching {
+            BandStatus.write(app, BandStatus.State.ERROR, "${e.javaClass.simpleName}: ${e.message}")
+            CrashLog.save(app, "band", e)
+            app.sendBroadcast(Intent(BandStatus.ACTION).setPackage(app.packageName))
+        }
+        if (t === Looper.getMainLooper().thread) {
+            android.os.Process.killProcess(android.os.Process.myPid())
+            System.exit(10)
+        } else previous?.uncaughtException(t, e)
+    }
+}
+
+/** Last band link state, stored in a file so both processes can read it. */
+object BandStatus {
+    const val ACTION = "com.school.urokiband.BAND_STATUS"
+
+    enum class State { IDLE, CONNECTING, SENT, DELIVERED, NO_ACK, NO_BAND, NO_APP, NO_PERMISSION, ERROR }
+
+    private fun file(ctx: Context) = File(ctx.filesDir, "band_status.txt")
+
+    fun write(ctx: Context, s: State, detail: String = "") {
+        file(ctx).writeText("${s.name}\n$detail")
+    }
+
+    private fun read(ctx: Context): Pair<State, String> {
+        val parts = runCatching { file(ctx).readText().split("\n", limit = 2) }.getOrNull()
+        val state = parts?.getOrNull(0)?.let { runCatching { State.valueOf(it) }.getOrNull() } ?: State.IDLE
+        return state to parts?.getOrNull(1).orEmpty()
+    }
+
+    fun state(ctx: Context): State = read(ctx).first
+
+    private fun rxFile(ctx: Context) = File(ctx.filesDir, "band_rx.txt")
+
+    /** How many messages came FROM the band (tells "band can't hear us" from "we can't hear the band"). */
+    fun countFromBand(ctx: Context) {
+        val n = runCatching { rxFile(ctx).readText().trim().toInt() }.getOrDefault(0)
+        runCatching { rxFile(ctx).writeText((n + 1).toString()) }
+    }
+
+    private fun fromBand(ctx: Context) = runCatching { rxFile(ctx).readText().trim().toInt() }.getOrDefault(0)
+
+    fun line(ctx: Context): String {
+        val (state, detail) = read(ctx)
+        val rx = " · от часов пришло: ${fromBand(ctx)}"
+        return when (state) {
+            State.IDLE -> "Браслет: нажми, чтобы отправить расписание"
+            State.CONNECTING -> "Браслет: подключение…"
+            State.SENT -> "Браслет: отправлено в $detail, жду ответ часов$rx"
+            State.DELIVERED -> "Браслет: данные на часах, обновлено в $detail"
+            State.NO_ACK -> "Браслет не ответил. Открой «Уроки» на часах и нажми сюда$rx"
+            State.NO_BAND -> "Браслет не найден. Открой Notify, проверь подключение и нажми сюда"
+            State.NO_APP -> "На браслете нет приложения «Уроки». Установи .rpk через Notify"
+            State.NO_PERMISSION -> "Нужно разрешение в Notify. Нажми сюда"
+            State.ERROR -> "Ошибка связи с браслетом: $detail"
+        }
+    }
+}
+
+/** Talks to Notify for Xiaomi through xms-wearable-lib. Only used inside BandService. */
+object BandSync {
+    private val main = Handler(Looper.getMainLooper())
+    private var listeningNode: String? = null
+    private const val MAX_GRADES = 25
+    private const val ACK_WAIT_MS = 10_000L
+    private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
+
+    fun sync(ctx: Context, interactive: Boolean) {
+        set(ctx, BandStatus.State.CONNECTING)
+        guard(ctx) {
+            Wearable.getNodeApi(ctx).connectedNodes
+                .addOnSuccessListener { nodes ->
+                    guard(ctx) {
+                        val node = nodes?.firstOrNull()
+                        if (node == null) {
+                            set(ctx, BandStatus.State.NO_BAND)
+                            announceOnPhone(ctx)
+                        } else {
+                            listen(ctx, node.id)
+                            announceNewGrades(ctx, node.id)
+                            if (interactive) openThenSend(ctx, node.id)
+                            else send(ctx, node.id, interactive = false, retried = false)
+                        }
+                    }
+                }
+                .addOnFailureListener {
+                    fail(ctx, null, it, interactive, true)
+                    announceOnPhone(ctx)
+                }
+        }
+        // Notify never answered (not installed, or did not accept the connection)
+        main.postDelayed({
+            if (BandStatus.state(ctx) == BandStatus.State.CONNECTING)
+                set(ctx, BandStatus.State.ERROR, "Notify не отвечает. Notify for Xiaomi установлен и запущен?")
+        }, 15_000)
+    }
+
+    /** The band app only receives while it is open: start it on the wrist, then send. */
+    private fun openThenSend(ctx: Context, nodeId: String): Unit = guard(ctx) {
+        Wearable.getNodeApi(ctx).launchWearApp(nodeId, "/pages/index")
+            .addOnSuccessListener { main.postDelayed({ send(ctx, nodeId, true, retried = true) }, 2500) }
+            .addOnFailureListener { send(ctx, nodeId, true, retried = false) }
+    }
+
+    private fun send(ctx: Context, nodeId: String, interactive: Boolean, retried: Boolean): Unit = guard(ctx) {
+        val data = Repo.load(ctx, fresh = true)
+        val json = data.copy(grades = data.grades.sortedByDescending { it.date }.take(MAX_GRADES)).toJson()
+        // averages over ALL grades (the band only gets the last MAX_GRADES)
+        json.put("a", org.json.JSONArray(data.grades.groupBy { it.subject }.toSortedMap().mapNotNull { (s, g) ->
+            val n = g.mapNotNull { it.value.toIntOrNull() }
+            if (n.isEmpty()) null else org.json.JSONArray(listOf(s, n.average()))
+        }))
+        val payload = json.toString().toByteArray(Charsets.UTF_8)
+        Wearable.getMessageApi(ctx).sendMessage(nodeId, payload)
+            .addOnSuccessListener {
+                val kb = String.format(java.util.Locale.US, "%.1f", payload.size / 1024.0)
+                set(ctx, BandStatus.State.SENT, "${LocalTime.now().format(HHMM)} ($kb КБ)")
+                // the band answers {"t":"ack"}; silence means it did not get it (app closed?)
+                main.postDelayed({
+                    if (BandStatus.state(ctx) == BandStatus.State.SENT && interactive)
+                        set(ctx, BandStatus.State.NO_ACK)
+                }, ACK_WAIT_MS)
+            }
+            .addOnFailureListener { e ->
+                if (interactive && !retried && e !is PermissionDeniedException &&
+                    e !is AppNotInstalledException && e !is DeviceDisconnectedException
+                ) guard(ctx) {
+                    // The band app is probably not running: open it and try once more.
+                    Wearable.getNodeApi(ctx).launchWearApp(nodeId, "/pages/index")
+                        .addOnSuccessListener {
+                            main.postDelayed({ send(ctx, nodeId, true, retried = true) }, 1500)
+                        }
+                        .addOnFailureListener { fail(ctx, nodeId, e, interactive, true) }
+                } else fail(ctx, nodeId, e, interactive, retried)
+            }
+    }
+
+    private fun fail(ctx: Context, nodeId: String?, e: Exception, interactive: Boolean, retried: Boolean) {
+        when (e) {
+            is DeviceDisconnectedException -> set(ctx, BandStatus.State.NO_BAND)
+            is AppNotInstalledException -> set(ctx, BandStatus.State.NO_APP)
+            is PermissionDeniedException -> {
+                set(ctx, BandStatus.State.NO_PERMISSION)
+                if (interactive && nodeId != null && !retried) requestPermission(ctx, nodeId)
+            }
+            else -> set(ctx, BandStatus.State.ERROR, "${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    private fun requestPermission(ctx: Context, nodeId: String): Unit = guard(ctx) {
+        Wearable.getAuthApi(ctx).requestPermission(nodeId, Permission.DEVICE_MANAGER, Permission.NOTIFY)
+            .addOnSuccessListener { send(ctx, nodeId, interactive = false, retried = true) }
+            .addOnFailureListener { set(ctx, BandStatus.State.NO_PERMISSION) }
+    }
+
+    /**
+     * Messages from the band: {"t":"sync"} = "send me the data" (each time the band app opens),
+     * {"t":"ack"} = "got it" (after the band saved what we sent).
+     */
+    private fun listen(ctx: Context, nodeId: String): Unit = guard(ctx) {
+        if (listeningNode == nodeId) return@guard
+        Wearable.getMessageApi(ctx).addListener(nodeId) { from, bytes ->
+            val text = String(bytes, Charsets.UTF_8)
+            BandStatus.countFromBand(ctx)
+            main.post {
+                when {
+                    text.contains("ack") -> set(ctx, BandStatus.State.DELIVERED, LocalTime.now().format(HHMM))
+                    text.contains("refresh") -> refreshSchool(ctx, from)
+                    text.contains("sync") -> send(ctx, from, interactive = false, retried = true)
+                }
+            }
+        }.addOnSuccessListener { listeningNode = nodeId }
+    }
+
+    /** The watch asked: re-download «Моя школа», tell the watch how it goes, then send the data. */
+    private fun refreshSchool(ctx: Context, nodeId: String) {
+        if (!MySchool.isConnected(ctx)) {
+            statusToBand(ctx, nodeId, "Дневник не подключён на телефоне")
+            return
+        }
+        statusToBand(ctx, nodeId, "Телефон загружает дневник…")
+        kotlin.concurrent.thread(name = "band-refresh") {
+            val ok = runCatching { SchoolSync.run(ctx) }.getOrDefault(false)
+            main.post {
+                if (ok) {
+                    send(ctx, nodeId, interactive = false, retried = true)
+                    announceNewGrades(ctx, nodeId)
+                }
+                else statusToBand(ctx, nodeId, SchoolStatus.line(ctx).removePrefix("Моя школа: ").take(80))
+            }
+        }
+    }
+
+    /** New marks found by the last diary download -> a notification on the watch. */
+    private fun announceNewGrades(ctx: Context, nodeId: String): Unit = guard(ctx) {
+        val fresh = GradeInbox.peek(ctx)
+        if (fresh.isEmpty()) return@guard
+        val (title, text) = GradeInbox.text(fresh)
+        GradeInbox.clear(ctx) // taken: never announce the same mark twice
+        Wearable.getNotifyApi(ctx).sendNotify(nodeId, title, text)
+            .addOnSuccessListener { st -> if (!st.isSuccess) PhoneNotify.show(ctx, title, text) }
+            .addOnFailureListener { PhoneNotify.show(ctx, title, text) }
+    }
+
+    /** The watch is not reachable: show the new marks on the phone instead. */
+    private fun announceOnPhone(ctx: Context) {
+        val fresh = GradeInbox.peek(ctx)
+        if (fresh.isEmpty()) return
+        GradeInbox.clear(ctx)
+        val (title, text) = GradeInbox.text(fresh)
+        PhoneNotify.show(ctx, title, text)
+    }
+
+    private fun statusToBand(ctx: Context, nodeId: String, text: String): Unit = guard(ctx) {
+        val msg = org.json.JSONObject().put("t", "status").put("text", text).toString()
+        Wearable.getMessageApi(ctx).sendMessage(nodeId, msg.toByteArray(Charsets.UTF_8))
+    }
+
+    private inline fun guard(ctx: Context, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            set(ctx, BandStatus.State.ERROR, "${e.javaClass.simpleName}: ${e.message}")
+            CrashLog.save(ctx, "band", e)
+        }
+    }
+
+    private fun set(ctx: Context, s: BandStatus.State, detail: String = "") {
+        BandStatus.write(ctx, s, detail)
+        ctx.sendBroadcast(Intent(BandStatus.ACTION).setPackage(ctx.packageName))
+    }
+}

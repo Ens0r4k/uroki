@@ -1,0 +1,23 @@
+# secrets: signing keys and their passwords never go into git
+keys/
+**/keystore.properties
+*.keystore
+*.jks
+*.pem
+
+# build output and tools
+**/build/
+**/.gradle/
+**/node_modules/
+band-app/dist/
+.temp_band-app/
+**/local.properties
+ready/
+*.apk
+*.rpk
+
+# editor / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
