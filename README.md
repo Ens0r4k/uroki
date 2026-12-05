@@ -6,3 +6,6 @@
 
 Сборка телефона: `cd phone-app && ./gradlew testDebugUnitTest assembleRelease` (JDK 21, Android SDK 35).
 Сборка часов: `cd band-app && npm test && npm run build`.
+
+Готовые файлы для установки — в `ready/` (не в git): `Uroki-phone-X.Y.Z.apk`, `Uroki-band-X.Y.Z.rpk`.
+Резервная копия данных делается в самом приложении: ⚙ → «Сохранить резервную копию».

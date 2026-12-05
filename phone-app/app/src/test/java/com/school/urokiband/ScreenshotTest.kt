@@ -45,8 +45,14 @@ class ScreenshotTest {
         Repo.save(RuntimeEnvironment.getApplication(), SchoolData(
             days = mapOf(d.dayOfWeek.value to today), grades = grades,
             dated = mapOf(d.toString() to dated), datedFrom = d.toString(), datedTo = d.toString(),
-            homework = listOf(Homework("История", "§14, вопросы 1–3 письменно", d.toString())),
+            homework = listOf(
+                Homework("История", "§14, вопросы 1–3 письменно", d.toString()),
+                Homework("Физика", "повторить §5–7 к контрольной", d.plusDays(1).toString()),
+                Homework("Алгебра", "№ 312, 315", d.plusDays(1).toString(), done = true),
+                Homework("Химия", "выучить таблицу растворимости", d.plusDays(2).toString(), own = true),
+            ),
             absences = mapOf("Физика" to 2, "Английский" to 1),
+            goals = mapOf("Физика" to 5),
         ))
     }
 
@@ -67,6 +73,8 @@ class ScreenshotTest {
         shoot(root, "app_schedule", root.width.coerceAtLeast(1233), root.height.coerceAtLeast(2673))
         a.findViewById<View>(R.id.tab_grades).performClick()
         shoot(root, "app_grades", root.width.coerceAtLeast(1233), root.height.coerceAtLeast(2673))
+        a.findViewById<View>(R.id.tab_hw).performClick()
+        shoot(root, "app_hw", root.width.coerceAtLeast(1233), root.height.coerceAtLeast(2673))
 
         val ctx = RuntimeEnvironment.getApplication()
         val data = Repo.load(ctx)
@@ -83,6 +91,10 @@ class ScreenshotTest {
         val sh = FrameLayout(ctx)
         sh.addView(sv.apply(ctx, sh))
         shoot(sh, "widget_2x2", (170 * dens).toInt(), (170 * dens).toInt())
+        val hv = HomeworkWidget.build(ctx, data, now.toLocalDate(), 185)
+        val hh = FrameLayout(ctx)
+        hh.addView(hv.apply(ctx, hh))
+        shoot(hh, "widget_hw", (360 * dens).toInt(), (185 * dens).toInt())
         c.pause().stop().destroy()
     }
 }

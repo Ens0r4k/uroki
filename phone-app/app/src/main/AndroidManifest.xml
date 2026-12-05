@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- "Надёжная работа": ask to be left out of battery optimisation -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Notify for Xiaomi / Mi Fitness, used by xms-wearable-lib to reach the band -->
     <queries>
@@ -34,6 +36,13 @@
         <intent>
             <action android:name="com.xiaomi.wearable.XMS_WEARABLE_SERVICE" />
         </intent>
+        <!-- dictated homework -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <!-- vivo / OriginOS autostart settings -->
+        <package android:name="com.vivo.permissionmanager" />
+        <package android:name="com.iqoo.secure" />
     </queries>
 
     <application
@@ -92,6 +101,18 @@
         <receiver
             android:name=".AfterLessonReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".HomeworkWidget"
+            android:exported="true"
+            android:label="@string/widget_hw_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/homework_widget_info" />
+        </receiver>
 
         <receiver
             android:name=".LessonWidgetSmall"

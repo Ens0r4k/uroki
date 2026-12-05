@@ -4,4 +4,6 @@
     <string name="widget_small_name">Урок · мини</string>
     <string name="widget_small_description">Текущий или следующий урок и отсчёт до звонка</string>
     <string name="widget_description">Какой урок сейчас и следующий, последние оценки</string>
+    <string name="widget_hw_name">Домашка</string>
+    <string name="widget_hw_description">Домашние задания: нажми на задание, чтобы отметить сделанным</string>
 </resources>

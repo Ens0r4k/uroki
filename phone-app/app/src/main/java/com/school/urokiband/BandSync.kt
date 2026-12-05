@@ -180,7 +180,7 @@ object BandSync {
                             announceOnPhone(ctx)
                         } else {
                             listen(ctx, node.id)
-                            announceNewGrades(ctx, node.id)
+                            announce(ctx, node.id)
                             if (interactive) openThenSend(ctx, node.id)
                             else send(ctx, node.id, interactive = false, retried = false)
                         }
@@ -214,6 +214,8 @@ object BandSync {
             val n = g.mapNotNull { it.value.toIntOrNull() }
             if (n.isEmpty()) null else org.json.JSONArray(listOf(s, n.average()))
         }))
+        // when the diary was last downloaded (the watch warns when it is old)
+        if (MySchool.isConnected(ctx)) json.put("s", data.updated)
         val payload = json.toString().toByteArray(Charsets.UTF_8)
         Wearable.getMessageApi(ctx).sendMessage(nodeId, payload)
             .addOnSuccessListener {
@@ -266,11 +268,22 @@ object BandSync {
         Wearable.getMessageApi(ctx).addListener(nodeId) { from, bytes ->
             val text = String(bytes, Charsets.UTF_8)
             BandStatus.countFromBand(ctx)
-            main.post {
+            val msg = runCatching { org.json.JSONObject(text) }.getOrNull()
+            val t = msg?.optString("t").orEmpty().ifEmpty {
                 when {
-                    text.contains("ack") -> set(ctx, BandStatus.State.DELIVERED, LocalTime.now().format(HHMM))
-                    text.contains("refresh") -> refreshSchool(ctx, from)
-                    text.contains("sync") -> send(ctx, from, interactive = false, retried = true)
+                    text.contains("ack") -> "ack"
+                    text.contains("refresh") -> "refresh"
+                    text.contains("sync") -> "sync"
+                    else -> ""
+                }
+            }
+            main.post {
+                when (t) {
+                    "ack" -> set(ctx, BandStatus.State.DELIVERED, LocalTime.now().format(HHMM))
+                    "refresh" -> refreshSchool(ctx, from)
+                    "sync" -> send(ctx, from, interactive = false, retried = true)
+                    // a task ticked off on the watch
+                    "hw" -> if (msg != null) guard(ctx) { tickFromBand(ctx, msg) }
                 }
             }
         }.addOnSuccessListener { listeningNode = nodeId }
@@ -288,59 +301,73 @@ object BandSync {
             main.post {
                 if (ok) {
                     send(ctx, nodeId, interactive = false, retried = true)
-                    announceNewGrades(ctx, nodeId)
+                    announce(ctx, nodeId)
                 }
                 else statusToBand(ctx, nodeId, SchoolStatus.line(ctx).removePrefix("Моя школа: ").take(80))
             }
         }
     }
 
-    /** The bell rang: "Дальше: Физика" / "каб. 214 · 09:25 · есть ДЗ" on the watch. */
-    fun notifyBreak(ctx: Context, done: () -> Unit) {
-        if (!Settings.breakAlerts(ctx)) return done()
-        val data = Repo.load(ctx, fresh = true)
-        val now = java.time.LocalDateTime.now().plusSeconds(30)
-        val st = computeStatus(data, now)
-        val next = st.next?.takeIf { st.nextDate == null && st.current == null } ?: return done()
-        val title = "Дальше: ${next.subject}"
-        val text = listOfNotNull(
-            next.room.takeIf { it.isNotBlank() }?.let { "каб. $it" },
-            next.start,
-            "есть ДЗ".takeIf { data.homeworkFor(next.subject, now.toLocalDate()).isNotEmpty() },
-        ).joinToString(" · ")
+    /** {"t":"hw","s":subject,"d":due,"x":text (first 140 chars),"v":1|0} from the watch. */
+    private fun tickFromBand(ctx: Context, m: org.json.JSONObject) {
+        val s = m.optString("s")
+        val d = m.optString("d")
+        val x = m.optString("x")
+        val done = m.optInt("v", 1) == 1
+        Repo.update(ctx) { data ->
+            val h = data.homework.firstOrNull { it.subject == s && it.due == d && it.text.take(140) == x }
+            if (h == null) data else data.withDone(h, done)
+        }
+    }
+
+    /**
+     * A one-off notification on the watch (bell, reminder, summary). [phoneFallback]: show it on
+     * the phone when the watch is not reachable. [done] is always called once.
+     */
+    fun notifyWatch(ctx: Context, title: String, text: String, phoneFallback: Boolean, done: () -> Unit) {
+        var finished = false
+        val finish = { if (!finished) { finished = true; done() } }
+        val fallback = { if (phoneFallback) PhoneNotify.show(ctx, title, text, channel = PhoneNotify.CHANNEL_SCHOOL); finish() }
         try {
             Wearable.getNodeApi(ctx).connectedNodes
                 .addOnSuccessListener { nodes ->
                     val node = nodes?.firstOrNull()
-                    if (node == null) done() else Wearable.getNotifyApi(ctx).sendNotify(node.id, title, text)
-                        .addOnSuccessListener { done() }
-                        .addOnFailureListener { done() }
+                    if (node == null) fallback() else Wearable.getNotifyApi(ctx).sendNotify(node.id, title, text)
+                        .addOnSuccessListener { st -> if (st.isSuccess) finish() else fallback() }
+                        .addOnFailureListener { fallback() }
                 }
-                .addOnFailureListener { done() }
+                .addOnFailureListener { fallback() }
         } catch (e: Throwable) {
-            CrashLog.save(ctx, "break alert", e)
-            done()
+            CrashLog.save(ctx, "watch notification", e)
+            fallback()
+        }
+        main.postDelayed({ finish() }, 20_000) // never keep a job hanging
+    }
+
+    /** New marks and other notices from the last diary download -> notifications on the watch. */
+    private fun announce(ctx: Context, nodeId: String): Unit = guard(ctx) {
+        val fresh = GradeInbox.peek(ctx)
+        val notices = Notices.take(ctx).toMutableList() // taken: never say the same thing twice
+        if (fresh.isNotEmpty()) {
+            notices.add(0, GradeInbox.text(fresh))
+            GradeInbox.clear(ctx)
+        }
+        notices.forEach { (title, text) ->
+            Wearable.getNotifyApi(ctx).sendNotify(nodeId, title, text)
+                .addOnSuccessListener { st -> if (!st.isSuccess) PhoneNotify.show(ctx, title, text) }
+                .addOnFailureListener { PhoneNotify.show(ctx, title, text) }
         }
     }
 
-    /** New marks found by the last diary download -> a notification on the watch. */
-    private fun announceNewGrades(ctx: Context, nodeId: String): Unit = guard(ctx) {
-        val fresh = GradeInbox.peek(ctx)
-        if (fresh.isEmpty()) return@guard
-        val (title, text) = GradeInbox.text(fresh)
-        GradeInbox.clear(ctx) // taken: never announce the same mark twice
-        Wearable.getNotifyApi(ctx).sendNotify(nodeId, title, text)
-            .addOnSuccessListener { st -> if (!st.isSuccess) PhoneNotify.show(ctx, title, text) }
-            .addOnFailureListener { PhoneNotify.show(ctx, title, text) }
-    }
-
-    /** The watch is not reachable: show the new marks on the phone instead. */
+    /** The watch is not reachable: show the new marks (and notices) on the phone instead. */
     private fun announceOnPhone(ctx: Context) {
         val fresh = GradeInbox.peek(ctx)
-        if (fresh.isEmpty()) return
-        GradeInbox.clear(ctx)
-        val (title, text) = GradeInbox.text(fresh)
-        PhoneNotify.show(ctx, title, text)
+        if (fresh.isNotEmpty()) {
+            GradeInbox.clear(ctx)
+            val (title, text) = GradeInbox.text(fresh)
+            PhoneNotify.show(ctx, title, text)
+        }
+        Notices.take(ctx).forEach { (title, text) -> PhoneNotify.show(ctx, title, text, channel = PhoneNotify.CHANNEL_SCHOOL) }
     }
 
     private fun statusToBand(ctx: Context, nodeId: String, text: String): Unit = guard(ctx) {

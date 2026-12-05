@@ -33,7 +33,7 @@ object GradeInbox {
 
     /** Called after every diary download. The very first download only records, never announces. */
     @Synchronized
-    fun record(ctx: Context, before: List<Grade>, after: List<Grade>) {
+    fun record(ctx: Context, before: List<Grade>, after: List<Grade>, data: SchoolData? = null) {
         val first = !firstSyncFlag(ctx).exists()
         runCatching { firstSyncFlag(ctx).writeText("1") }
         if (first || !Settings.gradeAlerts(ctx)) return
@@ -41,6 +41,9 @@ object GradeInbox {
         if (fresh.isEmpty()) return
         val all = peek(ctx) + fresh
         runCatching { file(ctx).writeText(JSONArray(all.map { JSONArray(listOf(it.subject, it.value, it.date)) }).toString()) }
+        // the mark for a test the student was waiting for gets its own line
+        if (data != null) fresh.filter { g -> runCatching { data.isTest(g.subject, java.time.LocalDate.parse(g.date)) }.getOrDefault(false) }
+            .forEach { Notices.add(ctx, "За контрольную: ${it.value}", it.subject) }
     }
 
     @Synchronized
@@ -64,23 +67,52 @@ object GradeInbox {
         }
 }
 
+/**
+ * Other things to say on the watch (schedule changes, "log in again", the mark for a test).
+ * Same file-inbox idea as [GradeInbox]; BandSync takes them.
+ */
+object Notices {
+    private fun file(ctx: Context) = File(ctx.filesDir, "notices.json")
+
+    @Synchronized
+    fun add(ctx: Context, title: String, text: String) {
+        val all = (peek(ctx) + (title to text)).takeLast(10)
+        runCatching { file(ctx).writeText(JSONArray(all.map { JSONArray(listOf(it.first, it.second)) }).toString()) }
+    }
+
+    @Synchronized
+    fun peek(ctx: Context): List<Pair<String, String>> = runCatching {
+        val a = JSONArray(file(ctx).readText())
+        (0 until a.length()).map { a.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
+    }.getOrDefault(emptyList())
+
+    /** Take everything (and empty the inbox). */
+    @Synchronized
+    fun take(ctx: Context): List<Pair<String, String>> = peek(ctx).also { file(ctx).delete() }
+}
+
 /** Fallback when the watch can't be reached: a normal phone notification (Notify may still forward it). */
 object PhoneNotify {
     private const val CHANNEL = "grades"
+    const val CHANNEL_SCHOOL = "school"
+    const val EXTRA_LOGIN = "login"
 
-    fun show(ctx: Context, title: String, text: String) = runCatching {
+    fun show(ctx: Context, title: String, text: String, channel: String = CHANNEL, login: Boolean = false) = runCatching {
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return@runCatching
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return@runCatching
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Новые оценки", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(
+            channel, if (channel == CHANNEL) "Новые оценки" else "Дневник и напоминания", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(
-            ctx, 5, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            ctx, if (login) 8 else 5, Intent(ctx, MainActivity::class.java).putExtra(EXTRA_LOGIN, login),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val n = android.app.Notification.Builder(ctx, CHANNEL)
+        val n = android.app.Notification.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_launcher_fg)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

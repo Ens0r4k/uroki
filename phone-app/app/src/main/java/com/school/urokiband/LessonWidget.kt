@@ -72,15 +72,28 @@ object WidgetUpdater {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java))
         val small = mgr.getAppWidgetIds(ComponentName(ctx, LessonWidgetSmall::class.java))
+        val hw = mgr.getAppWidgetIds(ComponentName(ctx, HomeworkWidget::class.java))
         val data = Repo.load(ctx)
         val now = LocalDateTime.now()
         val st = computeStatus(data, now)
+        val fresh = freshness(ctx, data)
         for (id in ids) {
             val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-            mgr.updateAppWidget(id, buildViews(ctx, data, st, now, if (h > 0) h else 180))
+            mgr.updateAppWidget(id, buildViews(ctx, data, st, now, if (h > 0) h else 180, fresh))
         }
         if (small.isNotEmpty()) mgr.updateAppWidget(small, buildSmall(ctx, data, st, now))
-        schedule(ctx, st, ids.isNotEmpty() || small.isNotEmpty())
+        for (id in hw) {
+            val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            mgr.updateAppWidget(id, HomeworkWidget.build(ctx, data, now.toLocalDate(), if (h > 0) h else 180))
+        }
+        schedule(ctx, st, ids.isNotEmpty() || small.isNotEmpty() || hw.isNotEmpty())
+    }
+
+    /** "" when the diary is fresh (or not connected), else "войди в дневник" / "5 ч назад". */
+    fun freshness(ctx: Context, data: SchoolData): String {
+        if (!MySchool.isConnected(ctx)) return ""
+        if (SchoolStatus.state(ctx).first == SchoolStatus.State.AUTH) return "войди в дневник"
+        return staleLabel(data.updated, System.currentTimeMillis())
     }
 
     /** "Фон виджета" setting -> background drawable. */
@@ -119,14 +132,16 @@ object WidgetUpdater {
         return v
     }
 
-    fun buildViews(ctx: Context, data: SchoolData, st: DayStatus, now: LocalDateTime, heightDp: Int): RemoteViews {
+    fun buildViews(ctx: Context, data: SchoolData, st: DayStatus, now: LocalDateTime, heightDp: Int, fresh: String = ""): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_lesson)
         val m = widgetModel(data, st, now)
         v.setInt(R.id.w_root, "setBackgroundResource", background(ctx))
 
-        v.setTextViewText(R.id.w_date, m.dateLine)
+        // the diary is old: say so where the eye goes first
+        v.setTextViewText(R.id.w_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  ⟳ " + fresh.uppercase())
+        v.setTextColor(R.id.w_date, ctx.getColor(if (fresh.isEmpty()) R.color.dim else R.color.grade3))
         v.setTextViewText(R.id.w_step, m.step)
-        v.setTextViewText(R.id.w_label, m.label.uppercase())
+        v.setTextViewText(R.id.w_label, m.label.uppercase() + if (m.test) "  ·  КОНТРОЛЬНАЯ" else "")
         v.setTextViewText(R.id.w_title, m.title)
         v.setTextViewText(R.id.w_sub, m.sub)
 
@@ -171,7 +186,10 @@ object WidgetUpdater {
         if (m.upcoming.isEmpty()) {
             v.addView(R.id.w_up, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "—", R.color.dim))
         } else {
-            m.upcoming.take(maxUp).forEach { v.addView(R.id.w_up, upRow(ctx, it.start, it.subject, R.color.chalk)) }
+            m.upcoming.take(maxUp).forEach {
+                val test = m.focusDate != null && data.isTest(it.subject, m.focusDate)
+                v.addView(R.id.w_up, upRow(ctx, it.start, it.subject + if (test) " · КР" else "", if (test) R.color.grade2 else R.color.chalk))
+            }
         }
 
         // latest marks: big coloured digit + 3-letter subject

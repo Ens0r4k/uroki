@@ -42,7 +42,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private var tab = TAB_SCHEDULE
+    internal var tab = TAB_SCHEDULE
     private var day = LocalDate.now().dayOfWeek.value.let { if (it == 7) 1 else it }
 
     private lateinit var dateLine: TextView
@@ -57,10 +57,16 @@ class MainActivity : Activity() {
     private lateinit var schoolStatus: TextView
     private lateinit var tabSchedule: TextView
     private lateinit var tabGrades: TextView
-    private lateinit var dayBarScroll: HorizontalScrollView
+    private lateinit var tabHw: TextView
+
+    /** Grades tab: which term is shown (-1 = the current one, 4 = the whole year). */
+    internal var gradeTerm = -1
+    /** Waiting for a result from another screen (camera, voice, file picker). */
+    internal var pending: ((Intent?) -> Unit)? = null
+    internal lateinit var dayBarScroll: HorizontalScrollView
     private lateinit var dayBar: LinearLayout
-    private lateinit var list: LinearLayout
-    private lateinit var addButton: TextView
+    internal lateinit var list: LinearLayout
+    internal lateinit var addButton: TextView
 
     private val bandReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = showBandStatus()
@@ -84,6 +90,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.settings_button).setOnClickListener { safely("settings") { showSettings() } }
         tabSchedule = findViewById(R.id.tab_schedule)
         tabGrades = findViewById(R.id.tab_grades)
+        tabHw = findViewById(R.id.tab_hw)
         dayBarScroll = findViewById(R.id.day_bar_scroll)
         dayBar = findViewById(R.id.day_bar)
         list = findViewById(R.id.list)
@@ -91,7 +98,17 @@ class MainActivity : Activity() {
 
         tabSchedule.setOnClickListener { tab = TAB_SCHEDULE; render() }
         tabGrades.setOnClickListener { tab = TAB_GRADES; render() }
-        addButton.setOnClickListener { if (tab == TAB_SCHEDULE) editLesson(null) else addGrade() }
+        tabHw.setOnClickListener { tab = TAB_HW; render() }
+        addButton.setOnClickListener {
+            safely("add") {
+                when (tab) {
+                    TAB_SCHEDULE -> editLesson(null)
+                    TAB_HW -> addHomework()
+                    else -> addGrade()
+                }
+            }
+        }
+        handleIntent(intent)
         bandStatus.setOnClickListener {
             bandStatus.text = "●  Браслет: подключение…"
             BandService.request(this, interactive = true)
@@ -109,6 +126,22 @@ class MainActivity : Activity() {
         // When the countdown hits zero the bell rang: recompute everything.
         heroCd.setOnChronometerTickListener {
             if (!rendering && it.base <= SystemClock.elapsedRealtime()) safely("tick") { render() }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** From a notification ("войди снова") or the homework widget (open on the ДЗ tab). */
+    private fun handleIntent(i: Intent?) {
+        if (i == null) return
+        if (i.getStringExtra(EXTRA_TAB) == "hw") tab = TAB_HW
+        if (i.getBooleanExtra(PhoneNotify.EXTRA_LOGIN, false)) {
+            i.removeExtra(PhoneNotify.EXTRA_LOGIN)
+            safely("login") { startActivityForResult(Intent(this, LoginActivity::class.java), REQ_LOGIN) }
         }
     }
 
@@ -150,10 +183,10 @@ class MainActivity : Activity() {
         requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9)
     }
 
-    private var rendering = false
+    internal var rendering = false
     private var crashShown = false
 
-    private fun safely(where: String, block: () -> Unit) {
+    internal fun safely(where: String, block: () -> Unit) {
         try {
             block()
         } catch (e: Throwable) {
@@ -168,7 +201,7 @@ class MainActivity : Activity() {
         unregisterReceiver(bandReceiver)
     }
 
-    private fun showCrash(report: String) {
+    internal fun showCrash(report: String) {
         if (crashShown || isFinishing) return
         crashShown = true
         AlertDialog.Builder(this)
@@ -188,9 +221,14 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_LOGIN && resultCode == RESULT_OK) safely("sync") { syncSchool() }
+        if (requestCode == REQ_OTHER) {
+            val p = pending
+            pending = null
+            if (p != null) safely("result") { p(if (resultCode == RESULT_OK) data ?: Intent() else null) }
+        }
     }
 
-    private fun syncSchool() {
+    internal fun syncSchool() {
         SchoolStatus.write(this, SchoolStatus.State.SYNCING)
         showSchoolStatus()
         val app = applicationContext
@@ -256,6 +294,44 @@ class MainActivity : Activity() {
             Settings.breakAlerts(this)) { Settings.setBreakAlerts(this, it); AfterLesson.schedule(this) }
         toggle("Новые оценки на часах", "«Новая оценка: 5 · Алгебра» после обновления дневника",
             Settings.gradeAlerts(this)) { Settings.setGradeAlerts(this, it) }
+        toggle("Вибрация до звонка", "за 2 минуты до конца урока часы тихо напомнят",
+            Settings.preBell(this)) { Settings.setPreBell(this, it); AfterLesson.schedule(this) }
+        toggle("Изменения в расписании", "«Завтра: отменён урок физики» сразу после обновления дневника",
+            Settings.changeAlerts(this)) { Settings.setChangeAlerts(this, it) }
+        toggle("Вечером: что завтра", "в ${Settings.eveningAt(this).format(HHMM)}: уроки, несделанное ДЗ, контрольные. Время — в пункте ниже",
+            Settings.evening(this)) { Settings.setEvening(this, it); AfterLesson.schedule(this) }
+        toggle("Сводка за неделю", "в воскресенье в 18:00: оценки, средний, что просело",
+            Settings.weekly(this)) { Settings.setWeekly(this, it); AfterLesson.schedule(this) }
+        toggle("Беззвучный на уроках", "телефон сам включает вибрацию на урок и звук на перемену",
+            Settings.silentLessons(this)) {
+            Settings.setSilentLessons(this, it)
+            if (!it) Silence.set(this, false)
+            AfterLesson.schedule(this)
+        }
+        toggle("Фото с виджета — в конспект", "снимок доски на уроке сохраняется к этому предмету",
+            Settings.saveShots(this)) { Settings.setSaveShots(this, it) }
+
+        box.addView(label("Ещё"))
+        fun link(title: String, sub: String, action: () -> Unit) {
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(9), 0, dp(9))
+                setOnClickListener { safely(title) { action() } }
+                addView(text(title, 16f, R.color.chalk, MEDIUM))
+                addView(text(sub, 13f, R.color.dim, null))
+            })
+        }
+        link("Время вечернего напоминания", Settings.eveningAt(this).format(HHMM)) {
+            val t = Settings.eveningAt(this)
+            TimePickerDialog(this, { _, h, m ->
+                Settings.setEveningAt(this, LocalTime.of(h, m)); AfterLesson.schedule(this); toast("Напомню в %02d:%02d".format(h, m))
+            }, t.hour, t.minute, true).show()
+        }
+        link("Звонки", "своё время уроков и сокращённый день") { bellsDialog() }
+        link("Четверти и каникулы", "для средних по четвертям и «до каникул»") { termsDialog() }
+        link("Надёжная работа в фоне", "батарея, автозапуск — чтобы всё приходило вовремя") { reliabilityDialog() }
+        link("Сохранить резервную копию", "расписание, оценки, ДЗ, настройки и заметки — в файл") { exportBackup() }
+        link("Восстановить из копии", "заменит данные в приложении данными из файла") { importBackup() }
 
         box.addView(label("Фон виджетов"))
         val names = listOf("Плотный", "70 %", "40 %", "Нет")
@@ -345,7 +421,7 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- rendering
 
-    private fun render() {
+    internal fun render() {
         if (rendering) return
         rendering = true
         try {
@@ -359,13 +435,21 @@ class MainActivity : Activity() {
         val data = Repo.load(this)
         val now = LocalDateTime.now()
         val st = computeStatus(data, now)
-        dateLine.text = now.toLocalDate().format(LONG_DATE).replaceFirstChar { it.uppercase() }
+        val holidays = holidayLine(data.termsOrDefault(now.toLocalDate()), now.toLocalDate())
+        dateLine.text = now.toLocalDate().format(LONG_DATE).replaceFirstChar { it.uppercase() } +
+            if (holidays.isNotEmpty()) "  ·  $holidays" else ""
         renderHero(hero(st, now), now)
 
         styleTab(tabSchedule, tab == TAB_SCHEDULE)
         styleTab(tabGrades, tab == TAB_GRADES)
+        styleTab(tabHw, tab == TAB_HW)
         list.removeAllViews()
-        if (tab == TAB_SCHEDULE) renderSchedule(data, st, now) else renderGrades(data)
+        batteryBanner()
+        when (tab) {
+            TAB_SCHEDULE -> renderSchedule(data, st, now)
+            TAB_HW -> renderHomework(data, now)
+            else -> renderGrades(data, now)
+        }
     }
 
     private fun renderHero(h: Hero, now: LocalDateTime) {
@@ -439,10 +523,7 @@ class MainActivity : Activity() {
         val date = dateOf(day, now.toLocalDate())
         val lessons = data.lessonsForAll(date)
         val fromDiary = data.dated.containsKey(date.toString())
-        list.addView(text(
-            date.format(DAY_LONG).replaceFirstChar { it.uppercase() } + if (fromDiary) "  ·  из дневника" else "",
-            13f, R.color.dim, null,
-        ).apply { setPadding(dp(4), 0, 0, dp(10)) })
+        list.addView(dayHeader(data, date, fromDiary))
         if (lessons.isEmpty()) {
             list.addView(hint("В этот день уроков нет", "Нажми «Добавить урок» внизу"))
             return
@@ -460,7 +541,7 @@ class MainActivity : Activity() {
             }
             val number = if (l.cancelled) 0 else ++n
             list.addView(timelineRow(number, l, state, i == 0, i == lessons.lastIndex, now,
-                data.homeworkFor(l.subject, date), fromDiary))
+                data.homeworkFor(l.subject, date), fromDiary, !l.cancelled && data.isTest(l.subject, date)))
         }
     }
 
@@ -476,9 +557,13 @@ class MainActivity : Activity() {
             if (l.note.isNotEmpty()) append("\n").append(l.note.replaceFirstChar { it.uppercase() })
             append("\n\n")
             if (hw.isEmpty()) append("Домашнего задания нет")
-            else hw.forEach { append("ДЗ: ").append(it.text).append("\n") }
+            else hw.forEach { append(if (it.done) "✓ " else "ДЗ: ").append(it.text).append("\n") }
         }
-        AlertDialog.Builder(this).setTitle(l.subject).setMessage(msg.trim()).setPositiveButton("Ок", null).show()
+        val photos = Notes.photos(this, l.subject).size
+        AlertDialog.Builder(this).setTitle(l.subject).setMessage(msg.trim())
+            .setPositiveButton("Ок", null)
+            .setNeutralButton(if (photos > 0) "Конспект · $photos фото" else "Конспект") { _, _ -> safely("notes") { subjectSheet(l.subject) } }
+            .show()
     }
 
     private enum class LessonState { PAST, NOW, FUTURE }
@@ -486,7 +571,7 @@ class MainActivity : Activity() {
     /** time | rail with a dot | lesson card */
     private fun timelineRow(
         index: Int, l: Lesson, state: LessonState, first: Boolean, last: Boolean, now: LocalDateTime,
-        hw: List<Homework> = emptyList(), fromDiary: Boolean = false,
+        hw: List<Homework> = emptyList(), fromDiary: Boolean = false, test: Boolean = false,
     ): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -542,18 +627,9 @@ class MainActivity : Activity() {
                     setPadding(0, dp(4), 0, 0)
                 })
             }
-            hw.forEach { h ->
-                addView(TextView(context).apply {
-                    textSize = 13f
-                    maxLines = 3
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(0, dp(6), 0, 0)
-                    text = SpannableStringBuilder().apply {
-                        append("ДЗ  ", ForegroundColorSpan(getColor(R.color.accent)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        append(h.text, ForegroundColorSpan(getColor(R.color.chalk)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                })
-            }
+            if (test) addView(testBadge())
+            // homework: tap the line to tick it off
+            hw.forEach { h -> addView(homeworkLine(h)) }
             if (state == LessonState.NOW) {
                 val left = Duration.between(now.toLocalTime(), l.endTime).toMinutes() + 1
                 addView(text("идёт сейчас · ещё $left мин", 12f, R.color.accent, MEDIUM).apply {
@@ -564,7 +640,7 @@ class MainActivity : Activity() {
         return row
     }
 
-    private fun renderGrades(data: SchoolData) {
+    private fun renderGrades(data: SchoolData, now: LocalDateTime) {
         dayBarScroll.visibility = View.GONE
         addButton.text = "Добавить оценку"
         if (data.grades.isEmpty()) {
@@ -578,11 +654,29 @@ class MainActivity : Activity() {
         list.addView(header("Недавние"))
         list.addView(recentStrip(recent.take(RECENT_STRIP)))
 
-        list.addView(gradeSummary(data.grades))
+        weeklyCard(data, now)?.let { list.addView(it) }
 
-        list.addView(header("По предметам"))
-        data.grades.groupBy { it.subject }.toSortedMap().forEach { (subject, grades) ->
-            list.addView(averageCard(subject, grades, data.absences[subject] ?: 0))
+        // which term: chips 1 · 2 · 3 · 4 · год
+        val today = now.toLocalDate()
+        val terms = data.termsOrDefault(today)
+        val current = termIndex(terms, today).coerceAtLeast(0)
+        val shown = if (gradeTerm < 0) current else gradeTerm
+        val term = terms.getOrNull(shown)
+        list.addView(termChips(terms.size, shown))
+        val inTerm = gradesInTerm(data.grades, term)
+
+        list.addView(gradeSummary(inTerm))
+
+        list.addView(header(if (term == null) "По предметам · год" else "По предметам · ${shown + 1} четверть"))
+        if (inTerm.isEmpty()) list.addView(text("В этой четверти оценок нет", 14f, R.color.dim, null).apply { setPadding(dp(4), 0, 0, dp(8)) })
+        val ahead = term != null && today.toString() <= term.to
+        inTerm.groupBy { it.subject }.toSortedMap().forEach { (subject, grades) ->
+            val goal = data.goals[subject]?.takeIf { ahead }?.let { g ->
+                goalState(marksOf(grades), g, lessonsLeft(data, subject, now, LocalDate.parse(term!!.to)))
+            }
+            list.addView(averageCard(subject, grades, data.absences[subject] ?: 0, goal).apply {
+                setOnClickListener { safely("subject") { subjectSheet(subject) } }
+            })
         }
 
         if (data.absences.isNotEmpty()) {
@@ -729,7 +823,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun averageCard(subject: String, grades: List<Grade>, missed: Int = 0): View {
+    private fun averageCard(subject: String, grades: List<Grade>, missed: Int = 0, goal: GoalState? = null): View {
         val nums = grades.mapNotNull { it.value.toIntOrNull() }.filter { it in 1..5 }
         val avg = if (nums.isEmpty()) null else nums.average()
         val level = avg?.let { levelOf(it) }
@@ -790,6 +884,10 @@ class MainActivity : Activity() {
                         ForegroundColorSpan(getColor(R.color.grade3)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             })
+            if (goal != null) addView(text((if (goal.warn) "⚠ " else "◎ ") + goal.text, 13f,
+                if (goal.reached) R.color.grade5 else if (goal.warn) R.color.grade2 else R.color.accent, MEDIUM).apply {
+                setPadding(0, dp(6), 0, 0)
+            })
         }
     }
 
@@ -823,22 +921,22 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun longDateShort(iso: String): String =
+    internal fun longDateShort(iso: String): String =
         runCatching { LocalDate.parse(iso).format(DAY_MONTH) }.getOrDefault(iso)
 
-    private fun text(s: String, size: Float, color: Int, face: Typeface?) = TextView(this).apply {
+    internal fun text(s: String, size: Float, color: Int, face: Typeface?) = TextView(this).apply {
         text = s
         textSize = size
         setTextColor(getColor(color))
         if (face != null) typeface = face
     }
 
-    private fun header(s: String) = text(s.uppercase(), 11f, R.color.dim, MEDIUM).apply {
+    internal fun header(s: String) = text(s.uppercase(), 11f, R.color.dim, MEDIUM).apply {
         letterSpacing = 0.1f
         setPadding(dp(4), dp(14), dp(4), dp(10))
     }
 
-    private fun hint(title: String, sub: String) = LinearLayout(this).apply {
+    internal fun hint(title: String, sub: String) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(48), dp(16), dp(16))
@@ -987,7 +1085,7 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- form helpers
 
-    private fun subjectField(data: SchoolData, initial: String) = AutoCompleteTextView(this).apply {
+    internal fun subjectField(data: SchoolData, initial: String) = AutoCompleteTextView(this).apply {
         hint = "Предмет"
         setText(initial)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -995,12 +1093,12 @@ class MainActivity : Activity() {
         setAdapter(ArrayAdapter(this@MainActivity, android.R.layout.simple_dropdown_item_1line, data.subjects))
     }
 
-    private fun timeField(initial: LocalTime) = pickerField(initial.format(HHMM)) { tv ->
+    internal fun timeField(initial: LocalTime) = pickerField(initial.format(HHMM)) { tv ->
         val t = parseTime(tv.text.toString()) ?: initial
         TimePickerDialog(this, { _, h, m -> tv.text = LocalTime.of(h, m).format(HHMM) }, t.hour, t.minute, true).show()
     }
 
-    private fun pickerField(initial: String, onClick: (TextView) -> Unit) = TextView(this).apply {
+    internal fun pickerField(initial: String, onClick: (TextView) -> Unit) = TextView(this).apply {
         text = initial
         textSize = 20f
         typeface = CONDENSED_BOLD
@@ -1011,7 +1109,7 @@ class MainActivity : Activity() {
         setOnClickListener { onClick(this) }
     }
 
-    private fun label(text: String) = TextView(this).apply {
+    internal fun label(text: String) = TextView(this).apply {
         this.text = text.uppercase()
         textSize = 11f
         letterSpacing = 0.1f
@@ -1020,29 +1118,32 @@ class MainActivity : Activity() {
         setPadding(0, dp(14), 0, dp(6))
     }
 
-    private fun form(vararg views: View) = LinearLayout(this).apply {
+    internal fun form(vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(22), dp(8), dp(22), 0)
         views.forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    internal fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
-        private const val TAB_SCHEDULE = 0
-        private const val TAB_GRADES = 1
+        internal const val TAB_SCHEDULE = 0
+        internal const val TAB_GRADES = 1
+        internal const val TAB_HW = 2
+        const val EXTRA_TAB = "tab"
         private const val REQ_LOGIN = 7
+        internal const val REQ_OTHER = 11
         private const val RECENT_LIMIT = 40
         private const val RECENT_STRIP = 12
-        private val SHORT_DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
-        private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
-        private val DMY = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+        internal val SHORT_DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
+        internal val HHMM = DateTimeFormatter.ofPattern("HH:mm")
+        internal val DMY = DateTimeFormatter.ofPattern("dd.MM.yyyy")
         private val DAY_LONG = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
         private val LONG_DATE = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
         private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMMM, EEEE", Locale("ru"))
-        private val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
-        private val CONDENSED_BOLD: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-        private val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        internal val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+        internal val CONDENSED_BOLD: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        internal val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 }

@@ -1,7 +1,9 @@
 // Pure logic shared by the page and the tests. Mirrors Status.kt (hero/shownDay) in phone-app.
 //
-// Data format (sent by the phone app, stored as-is):
-// {"v":1,"u":<updated ms>,"d":{"1":[[subject,room,start,end],...]},"g":[[subject,value,date],...]}
+// Data format (sent by the phone app, stored as-is), see SchoolData in Data.kt:
+// {"v":1,"u":<updated ms>,"s":<diary synced ms>,"d":{"1":[[subject,room,start,end(,note)],...]},
+//  "dd":{date:[...]},"dr":[from,to],"g":[[subject,value,date]],"h":[[subject,text,due(,flags "d"/"o")]],
+//  "k":[[subject,date]] tests,"bl":{"n":[[s,e]],"s":[[s,e]],"sd":[dates]} bells,"q":[[from,to]] terms,"a":[[subject,avg]]}
 // Day keys: 1 = Monday ... 7 = Sunday. Times "HH:MM". Dates "YYYY-MM-DD".
 
 const DAY_SHORT = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
@@ -46,12 +48,81 @@ export function lessonsOn(data, dow) {
   return ((data && data.d && data.d[String(dow)]) || []).map(lesson).sort(byStart)
 }
 
+/**
+ * The student's bells ("bl": n = normal, s = shortened, sd = shortened dates), as in Data.kt Bells.apply:
+ * lesson N of the day gets the N-th bell, shifted when the day starts after the 1st bell period.
+ */
+function applyBells(data, date, list) {
+  const bl = data && data.bl
+  if (!bl) return list
+  const normal = bl.n || []
+  const short = bl.s || []
+  const shortDay = short.length > 0 && (bl.sd || []).indexOf(iso(date)) >= 0
+  if (!normal.length && !shortDay) return list
+  const table = shortDay ? short : normal
+  const first = list.length ? mins(list[0].start) : 0
+  const offset = normal.filter(b => mins(b[1]) <= first).length
+  return list.map((l, i) => {
+    const b = table[offset + i]
+    return b ? Object.assign({}, l, { start: b[0], end: b[1] }) : l
+  })
+}
+
 /** Everything on that date: the diary's real day ("dd" within "dr"), else the template. */
 export function lessonsAll(data, date) {
   const key = iso(date)
   const dr = data && data.dr
-  if (dr && key >= dr[0] && key <= dr[1]) return ((data.dd && data.dd[key]) || []).map(lesson).sort(byStart)
-  return lessonsOn(data, dayOfWeek(date))
+  const raw = dr && key >= dr[0] && key <= dr[1]
+    ? ((data.dd && data.dd[key]) || []).map(lesson).sort(byStart)
+    : lessonsOn(data, dayOfWeek(date))
+  return applyBells(data, date, raw)
+}
+
+/** A test in that subject on that date ("k" from the phone: diary + homework text). */
+export function isTest(data, subject, date) {
+  const key = iso(date)
+  return ((data && data.k) || []).some(t => t[0] === subject && t[1] === key)
+}
+
+/** "" while fresh, else "5 ч назад" / "2 дн назад" (as staleLabel in Extras.kt). */
+export function staleLabel(syncedAt, nowMs) {
+  if (!syncedAt) return ''
+  const h = Math.floor((nowMs - syncedAt) / 3600000)
+  if (h < 3) return ''
+  if (h < 48) return h + ' ч назад'
+  return Math.floor(h / 24) + ' дн назад'
+}
+
+function daysWord(n) {
+  return n + ' ' + plural(n, 'день', 'дня', 'дней')
+}
+
+function parseIso(s) {
+  const p = s.split('-')
+  return new Date(+p[0], +p[1] - 1, +p[2])
+}
+
+function daysBetween(a, b) {
+  return Math.round((parseIso(iso(b)) - parseIso(iso(a))) / 86400000)
+}
+
+/** "до каникул 23 дня" / "каникулы, ещё 3 дня" from the terms "q" (as holidayLine in Extras.kt). */
+export function holidayLine(terms, today) {
+  const key = iso(today)
+  let i = -1
+  ;(terms || []).forEach((t, j) => {
+    if (t[0] <= key) i = j
+  })
+  if (i < 0) return ''
+  const t = terms[i]
+  if (key <= t[1]) {
+    const left = daysBetween(today, parseIso(t[1]))
+    if (left === 0) return 'последний день четверти'
+    return (i === terms.length - 1 ? 'до лета ' : 'до каникул ') + daysWord(left + 1)
+  }
+  const next = terms[i + 1]
+  if (!next) return 'лето'
+  return 'каникулы, ещё ' + daysWord(daysBetween(today, parseIso(next[0])))
 }
 
 /** Lessons that actually happen that day (cancelled ones left out). */
@@ -63,10 +134,24 @@ function same(a, b) {
   return !!a && !!b && a.start === b.start && a.subject === b.subject
 }
 
-/** Homework for a subject on a date, joined into one line. */
+function isDone(h) {
+  return String(h[3] || '').indexOf('d') >= 0
+}
+
+/** Open (not ticked) homework for a subject on a date, joined into one line. */
 function homeworkFor(data, subject, date) {
   const key = iso(date)
-  return ((data && data.h) || []).filter(h => h[0] === subject && h[2] === key).map(h => h[1]).join('; ')
+  return ((data && data.h) || []).filter(h => h[0] === subject && h[2] === key && !isDone(h)).map(h => h[1]).join('; ')
+}
+
+/** Tick a task on the watch: returns the message for the phone, or null. Changes `data` in place. */
+export function toggleHomework(data, s, d, x) {
+  const h = ((data && data.h) || []).find(a => a[0] === s && a[2] === d && a[1] === x)
+  if (!h) return null
+  const done = !isDone(h)
+  const own = String(h[3] || '').indexOf('o') >= 0
+  h[3] = (done ? 'd' : '') + (own ? 'o' : '')
+  return { t: 'hw', s: s, d: d, x: x, v: done ? 1 : 0 }
 }
 
 /** The school's rule: 5 from 4.51, 4 from 3.51, 3 from 2.51. */
@@ -146,6 +231,7 @@ export function buildView(data, now) {
         nextSub: 'и нажми строку «Браслет»', dayLine: '',
       },
       listTitle: '', rows: [], gradeRows: [], avgRows: [], topMarks: [], foot: '',
+      tomorrow: { title: '', line: '', rows: [] }, hwRows: [], hwTitle: '', stale: '', holiday: '', buzz: '',
     }
   }
 
@@ -200,7 +286,13 @@ export function buildView(data, now) {
 
   hero.bigCls = bigClass(hero.big)
   // homework for the lesson shown in the "next" card
-  if (next && hero.nextTitle === next.subject) hero.hw = homeworkFor(data, next.subject, addDays(now, nextDays))
+  if (next && hero.nextTitle === next.subject) {
+    hero.hw = homeworkFor(data, next.subject, addDays(now, nextDays))
+    hero.test = isTest(data, next.subject, addDays(now, nextDays))
+  }
+  // 2 minutes before the bell: the page buzzes once (key = the lesson)
+  let buzz = ''
+  if (current && Math.ceil(mins(current.end) - t) === 2) buzz = iso(now) + ' ' + current.start
 
   // ---- one line about the whole day (what the list below doesn't say at a glance)
   const lastEnd = l => l.reduce((m, x) => (mins(x.end) > mins(m) ? x.end : m), l[0].end)
@@ -231,8 +323,54 @@ export function buildView(data, now) {
     const tcls = state === 'now' || state === 'next' ? 'now' : state === 'cx' ? 'past' : state
     const scls = state === 'next' ? '' : state
     const note = l.note === CANCELLED ? 'отменён' : l.note
-    return { n: String(i + 1), subject: l.subject, room: l.room, start: l.start, state, dot, tcls, scls, note }
+    const test = state !== 'cx' && isTest(data, l.subject, listDate)
+    return { n: String(i + 1), subject: l.subject, room: l.room, start: l.start, state, dot, tcls, scls, note, test }
   })
+
+  // ---- "Завтра" page: the next school day after today, with homework and tests
+  const tomorrow = { title: '', line: '', rows: [] }
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(now, i)
+    const all = lessonsAll(data, d)
+    const live = all.filter(l => l.note !== CANCELLED)
+    if (!live.length) continue
+    tomorrow.title = (i === 1 ? 'Завтра' : DAY_TITLE[dayOfWeek(d) - 1] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]).toUpperCase()
+    tomorrow.line = live.length + ' ' + plural(live.length, 'урок', 'урока', 'уроков') + ' · ' + live[0].start + '–' + lastEnd(live)
+    tomorrow.rows = all.map(l => {
+      const cx = l.note === CANCELLED
+      return {
+        start: l.start, subject: l.subject, room: l.room,
+        note: cx ? 'отменён' : l.note, scls: cx ? 'cx' : '',
+        test: !cx && isTest(data, l.subject, d),
+        hw: cx ? '' : homeworkFor(data, l.subject, d),
+      }
+    })
+    break
+  }
+
+  // ---- "ДЗ" page: everything ahead, by day; tap a task to tick it off
+  const todayKey = iso(now)
+  const hwAll = ((data && data.h) || []).filter(h => h[2] >= todayKey)
+    .sort((a, b) => (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : (isDone(a) - isDone(b)) || (a[0] < b[0] ? -1 : 1)))
+  let prevDue = ''
+  const hwRows = hwAll.map((h, i) => {
+    const d = parseIso(h[2])
+    const di = daysBetween(now, d)
+    const head = h[2] === prevDue ? '' : (di === 0 ? 'СЕГОДНЯ' : di === 1 ? 'ЗАВТРА' : DAY_TITLE[dayOfWeek(d) - 1].toUpperCase() + ', ' + d.getDate())
+    prevDue = h[2]
+    const done = isDone(h)
+    return {
+      i: String(i), head, s: h[0], d: h[2], x: h[1], subject: h[0], text: h[1], done,
+      mark: done ? '✓' : '○', mcls: done ? 'hdone' : 'hopen', tcls: done ? 'past' : '',
+      test: isTest(data, h[0], d),
+    }
+  })
+  const firstDue = hwAll.length ? hwAll[0][2] : ''
+  const dayOpen = hwAll.filter(h => h[2] === firstDue && !isDone(h)).length
+  const dayAll = hwAll.filter(h => h[2] === firstDue).length
+  const fd = firstDue ? daysBetween(now, parseIso(firstDue)) : 0
+  const fdLabel = fd === 0 ? 'сегодня' : fd === 1 ? 'завтра' : 'в ' + DAY_SHORT[dayOfWeek(parseIso(firstDue || iso(now))) - 1]
+  const hwTitle = !hwAll.length ? '' : fdLabel + ': ' + (dayOpen === 0 ? 'всё сделано' : 'осталось ' + dayOpen + ' из ' + dayAll)
 
   // ---- grades as tiles, two per row
   const grades = ((data && data.g) || [])
@@ -261,6 +399,8 @@ export function buildView(data, now) {
     cls: gradeClass(String(levelOf(Number(a[1])))),
   }))
 
+  const stale = staleLabel(data && data.s, now.getTime())
+  const holiday = holidayLine(data && data.q, now)
   let foot = ''
   if (data && data.u) {
     const u = new Date(data.u)
@@ -277,6 +417,12 @@ export function buildView(data, now) {
     avgRows,
     topMarks,
     foot,
+    tomorrow,
+    hwRows,
+    hwTitle,
+    stale,
+    holiday,
+    buzz,
   }
 }
 

@@ -2,4 +2,6 @@
 <paths>
     <!-- photos taken for Gemini live only in the app's cache -->
     <cache-path name="shots" path="shots/" />
+    <!-- notes per subject: photos of the board -->
+    <files-path name="notes" path="notes/" />
 </paths>

@@ -209,8 +209,12 @@ data class WidgetModel(
     /** Right column: "ДАЛЬШЕ" (rest of today) or "ЗАВТРА"/"В ПН" (the next school day). */
     val upcomingTitle: String = "",
     val upcoming: List<Lesson> = emptyList(),
-    /** Homework for the lesson in focus ("" if none). */
+    /** Open (not ticked) homework for the lesson in focus ("" if none). */
     val hw: String = "",
+    /** The lesson in focus is a test. */
+    val test: Boolean = false,
+    /** The date of the lesson in focus and of [upcoming]. */
+    val focusDate: LocalDate? = null,
 )
 
 private val WIDGET_DATE = DateTimeFormatter.ofPattern("EEE · d MMMM", Locale("ru"))
@@ -219,7 +223,11 @@ fun widgetModel(data: SchoolData, st: DayStatus, now: LocalDateTime = LocalDateT
     val m = widgetModelBase(data, st, now)
     val focus = st.current ?: st.next ?: return m
     val focusDate = if (st.current == null) st.nextDate ?: now.toLocalDate() else now.toLocalDate()
-    return m.copy(hw = data.homeworkFor(focus.subject, focusDate).joinToString("; ") { it.text })
+    return m.copy(
+        hw = data.homeworkFor(focus.subject, focusDate).filter { !it.done }.joinToString("; ") { it.text },
+        test = data.isTest(focus.subject, focusDate),
+        focusDate = focusDate,
+    )
 }
 
 private fun widgetModelBase(data: SchoolData, st: DayStatus, now: LocalDateTime): WidgetModel {

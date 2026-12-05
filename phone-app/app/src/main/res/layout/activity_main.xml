@@ -219,6 +219,17 @@
                 android:textSize="14sp" />
 
             <TextView
+                android:id="@+id/tab_hw"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.7"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:padding="9dp"
+                android:text="ДЗ"
+                android:textSize="14sp" />
+
+            <TextView
                 android:id="@+id/tab_grades"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

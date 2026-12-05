@@ -51,6 +51,12 @@ class OpenGeminiActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = photo
         if (requestCode == REQ_CAMERA && resultCode == RESULT_OK && uri != null) {
+            // a photo of the board during (or right after) a lesson also goes to that subject's notes
+            if (Settings.saveShots(this)) runCatching {
+                val subject = Notes.subjectAt(Repo.load(this, fresh = true), java.time.LocalDateTime.now())
+                if (subject != null && Notes.keepCopy(this, subject, File(File(cacheDir, "shots"), "gemini.jpg")))
+                    Toast.makeText(this, "Фото сохранено в конспект: $subject", Toast.LENGTH_SHORT).show()
+            }
             val share = Intent(Intent.ACTION_SEND)
                 .setType("image/jpeg")
                 .putExtra(Intent.EXTRA_STREAM, uri)

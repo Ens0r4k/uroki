@@ -113,11 +113,19 @@ object MySchool {
         fun add(type: String, d: LocalDate) =
             q.put(JSONObject().put("interval_id", interval(d)).put("obj_type", type).put("student_id", sid))
         for (w in -9L..1L) add("student_lessons", today.plusWeeks(w))
-        for (w in 0L until 10L) add("student_marks", today.minusWeeks(w))
+        // marks for the whole school year so far (terms need them), at least 10 weeks
+        for (w in 0L until marksWeeks(today)) add("student_marks", today.minusWeeks(w))
         add("student_homeworks_materials", today)
         add("student_homeworks_materials", today.plusWeeks(1))
         val resp = JSONArray(http(ctx, "POST", "/api/myschool/v1/datamart", q.toString()))
         return parseDatamart(resp, today)
+    }
+
+    /** Weeks since 1 September (10..40). */
+    fun marksWeeks(today: LocalDate): Long {
+        val y = if (today.monthValue >= 8) today.year else today.year - 1
+        val start = LocalDate.of(y, 9, 1)
+        return (java.time.temporal.ChronoUnit.WEEKS.between(start, today) + 1).coerceIn(10, 40)
     }
 
     /** [report] is a short, privacy-safe description of what came back (for diagnosis). */
@@ -133,6 +141,8 @@ object MySchool {
         /** false when the diary sent no lesson blocks at all (then keep the old dated schedule) */
         val hasLessons: Boolean = days.isNotEmpty(),
         val hasHomework: Boolean = false,
+        /** (subject, ISO date) of tests found in lesson topics and homework. */
+        val tests: List<Pair<String, String>> = emptyList(),
     )
 
     private val DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -210,6 +220,7 @@ object MySchool {
         var hwBlocks = 0
         var lessonBlocks = 0
         val grades = mutableListOf<Grade>()
+        val tests = LinkedHashSet<Pair<String, String>>()
         val seenMarks = HashSet<String>()
         val seenLessons = HashSet<String>()
         val report = StringBuilder()
@@ -235,6 +246,7 @@ object MySchool {
                         if (subject.isEmpty() || text.isEmpty() || due.isEmpty()) continue
                         if (!seenHw.add(pick(o, "homeworks_id", "id") + "|$subject|$due|$text")) continue
                         homework += Homework(subject, text, due)
+                        if (looksLikeTest(text)) tests += subject to due
                     }
                 }
                 type.contains("lesson", true) || type.contains("schedule", true) -> for (j in 0 until items.length()) {
@@ -251,6 +263,9 @@ object MySchool {
                     val room = pick(o, "room", "room_name", "room_number", "cabinet", "place")
                         .let { if (it == "-") "" else it }
                     lessons += st.toLocalDate() to Lesson(subject, room, st.format(HHMM), en.format(HHMM))
+                    // the lesson topic often says "Контрольная работа №2": only used as a flag, never stored
+                    if (looksLikeTest(pick(o, "lesson_theme", "theme", "topic", "lesson_topic", "theme_name", "control_form")))
+                        tests += subject to st.toLocalDate().toString()
                     // a missed lesson carries a skipping record
                     val skip = pick(o, "skipping_id", "absence_id", "skipping", "absence_reason_id")
                     if (o.has("skipping_id") || o.has("absence_id")) withSkipField++
@@ -302,7 +317,7 @@ object MySchool {
         val datedFinal = datedOut.filterValues { it.isNotEmpty() }
 
         report.append("уроков разобрано: ${lessons.size}, пропущено: $skipped, оценок: ${grades.size}, пропущено оценок: $skippedMarks\n")
-        report.append("ДЗ: ${homework.size}, пропусков: ${absences.values.sum()} (уроков с полем пропуска: $withSkipField)\n")
+        report.append("ДЗ: ${homework.size}, пропусков: ${absences.values.sum()} (уроков с полем пропуска: $withSkipField), контрольных: ${tests.size}\n")
         // marks of the last week, so a "missing" one can be checked against the diary
         val week = today.minusDays(7).toString()
         val recent = grades.filter { it.date >= week }.sortedByDescending { it.date }
@@ -313,6 +328,7 @@ object MySchool {
             days, grades.sortedByDescending { it.date }, report.toString(),
             datedFinal, from.toString(), to.toString(), homework.sortedBy { it.due }, absences,
             hasLessons = lessonBlocks > 0 && lessons.isNotEmpty(), hasHomework = hwBlocks > 0,
+            tests = tests.toList(),
         )
     }
 
@@ -357,6 +373,13 @@ object SchoolStatus {
         return s to (p?.getOrNull(1)?.toLongOrNull() ?: 0L)
     }
 
+    private fun noticeFile(ctx: Context) = File(ctx.filesDir, "ms_auth_notice.txt")
+
+    /** True when the "log in again" notice has not been shown since the last successful sync. */
+    fun authNoticeDue(ctx: Context) = !noticeFile(ctx).exists()
+    fun markAuthNotice(ctx: Context) = runCatching { noticeFile(ctx).writeText("1") }
+    fun clearAuthNotice(ctx: Context) = noticeFile(ctx).delete()
+
     fun line(ctx: Context): String {
         if (!MySchool.isConnected(ctx)) return "Моя школа: подключить дневник"
         val p = runCatching { file(ctx).readText().split("\n", limit = 3) }.getOrNull()
@@ -383,22 +406,36 @@ object SchoolSync {
             val f = MySchool.fetch(ctx)
             SchoolReport.write(ctx, "Уроки ${BuildConfig.VERSION_NAME}, ${LocalDateTime.now().withNano(0)}\n${f.report}")
             val data = Repo.load(ctx, fresh = true)
-            if (f.grades.isNotEmpty()) GradeInbox.record(ctx, data.grades, f.grades)
+            if (f.grades.isNotEmpty()) GradeInbox.record(ctx, data.grades, f.grades, data)
             // Holidays / start of term come back empty: keep what we had rather than wipe it.
-            Repo.save(ctx, data.copy(
+            val today = java.time.LocalDate.now()
+            val fresh = data.copy(
                 days = f.days.ifEmpty { data.days },
                 grades = f.grades.ifEmpty { data.grades },
                 dated = if (f.hasLessons) f.dated else data.dated,
                 datedFrom = if (f.hasLessons) f.datedFrom else data.datedFrom,
                 datedTo = if (f.hasLessons) f.datedTo else data.datedTo,
-                homework = if (f.hasHomework) f.homework else data.homework,
+                homework = if (f.hasHomework) mergeHomework(data.homework, f.homework, today) else data.homework,
                 absences = if (f.hasLessons) f.absences else data.absences,
-            ))
+                tests = if (f.hasLessons || f.hasHomework) f.tests else data.tests,
+            )
+            if (Settings.changeAlerts(ctx)) scheduleChanges(data, fresh, LocalDateTime.now())
+                .forEach { (title, text) -> Notices.add(ctx, title, text) }
+            Repo.save(ctx, fresh)
             SchoolStatus.write(ctx, SchoolStatus.State.OK, "L=${f.days.values.sumOf { it.size }}")
+            SchoolStatus.clearAuthNotice(ctx)
             AfterLesson.schedule(ctx)
             true
         } catch (e: MySchool.AuthException) {
             SchoolStatus.write(ctx, SchoolStatus.State.AUTH, e.message.orEmpty())
+            if (SchoolStatus.authNoticeDue(ctx)) {
+                // say it once (on the phone, where the login happens, and on the watch)
+                SchoolStatus.markAuthNotice(ctx)
+                val title = "Войди в «Мою школу» снова"
+                val text = "Вход на Госуслугах устарел — дневник не обновляется"
+                PhoneNotify.show(ctx, title, text, channel = PhoneNotify.CHANNEL_SCHOOL, login = true)
+                Notices.add(ctx, title, text)
+            }
             false
         } catch (e: Throwable) {
             SchoolStatus.write(ctx, SchoolStatus.State.ERROR, e.message ?: e.javaClass.simpleName)
@@ -419,13 +456,28 @@ class SyncJob : JobService() {
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
-        if (params.extras.getString(EXTRA_KIND) == KIND_BREAK) {
-            BandSync.notifyBreak(this) { runCatching { jobFinished(params, false) } }
+        val kind = params.extras.getString(EXTRA_KIND) ?: KIND_SYNC
+        if (kind != KIND_SYNC) {
+            val finish = { runCatching { jobFinished(params, false) }; Unit }
+            val data = Repo.load(this, fresh = true)
+            val now = LocalDateTime.now().plusSeconds(30)
+            val msg = runCatching {
+                when (kind) {
+                    KIND_BREAK -> breakText(data, now)
+                    KIND_PREBELL -> preBellText(data, now.minusSeconds(30))
+                    KIND_EVENING -> eveningReminder(data, now)
+                    KIND_WEEKLY -> weeklySummary(data, now)
+                    else -> null
+                }
+            }.getOrNull() ?: run { finish(); return true }
+            // the evening and weekly notes are worth a phone notification when the watch is away
+            BandSync.notifyWatch(this, msg.first, msg.second, phoneFallback = kind == KIND_EVENING || kind == KIND_WEEKLY, done = finish)
             return true
         }
         thread(name = "school-sync") {
             try {
-                if (SchoolSync.run(this)) BandSync.sync(this, interactive = false)
+                // a failed sync may still have something to say (e.g. "log in again")
+                if (SchoolSync.run(this) || Notices.peek(this).isNotEmpty()) BandSync.sync(this, interactive = false)
                 // give the band message a moment to go out before the process may be cached
                 Thread.sleep(5_000)
             } catch (e: Throwable) {
@@ -462,10 +514,13 @@ class SyncJob : JobService() {
         }
 
         private const val ID_NOW = 4208
-        private const val ID_BREAK = 4209
         const val EXTRA_KIND = "kind"
         const val KIND_SYNC = "sync"
         const val KIND_BREAK = "break"
+        const val KIND_PREBELL = "prebell"
+        const val KIND_EVENING = "evening"
+        const val KIND_WEEKLY = "weekly"
+        private val IDS = mapOf(KIND_SYNC to ID_NOW, KIND_BREAK to 4209, KIND_PREBELL to 4210, KIND_EVENING to 4211, KIND_WEEKLY to 4212)
 
         /**
          * Do it right now: refresh the diary (1 and 5 minutes after a lesson) or announce the
@@ -474,7 +529,7 @@ class SyncJob : JobService() {
         fun runNow(ctx: Context, kind: String = KIND_SYNC) {
             val js = ctx.getSystemService(JobScheduler::class.java) ?: return
             val extras = android.os.PersistableBundle().apply { putString(EXTRA_KIND, kind) }
-            fun builder() = JobInfo.Builder(if (kind == KIND_BREAK) ID_BREAK else ID_NOW, ComponentName(ctx, SyncJob::class.java))
+            fun builder() = JobInfo.Builder(IDS[kind] ?: ID_NOW, ComponentName(ctx, SyncJob::class.java))
                 .setExtras(extras)
                 .apply { if (kind == KIND_SYNC) setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY) }
             val expedited = Build.VERSION.SDK_INT >= 31 &&

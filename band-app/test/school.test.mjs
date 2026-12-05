@@ -141,3 +141,46 @@ test('parseIncoming', () => {
   assert.equal(parseIncoming({ t: 'sync' }), null)
   assert.equal(parseIncoming(JSON.stringify(data)).d[1].length, 2)
 })
+
+// ---- 1.6.0
+import { lessonsAll, isTest, staleLabel, holidayLine, toggleHomework } from '../src/common/school.js'
+
+test('bells from the phone: normal fixes times, shortened only on chosen dates', () => {
+  const d = { ...data, bl: { n: [['08:00', '08:40'], ['08:50', '09:30']], s: [['08:00', '08:30'], ['08:40', '09:10']], sd: ['2026-12-02'] } }
+  assert.deepEqual(lessonsAll(d, at(7, 0)).map(l => l.start), ['08:00', '08:50'])
+  assert.deepEqual(lessonsAll(d, at(7, 0, 32)).map(l => l.end), ['08:30']) // Wed 2 Dec = shortened
+})
+
+test('tomorrow page: next school day with homework and tests', () => {
+  const d = { ...data, h: [['История', '§9', '2026-12-02']], k: [['История', '2026-12-02']] }
+  const v = buildView(d, at(15, 0))
+  assert.equal(v.tomorrow.title, 'СР, 2 ДЕКАБРЯ')
+  assert.equal(v.tomorrow.line, '1 урок · 08:30–09:15')
+  assert.deepEqual(v.tomorrow.rows.map(r => [r.subject, r.test, r.hw]), [['История', true, '§9']])
+  assert.ok(isTest(d, 'История', new Date(2026, 11, 2)))
+})
+
+test('homework page: by day, ticked last, tapping toggles and makes a message for the phone', () => {
+  const d = {
+    ...data,
+    h: [['Физика', '§5', '2026-11-30', 'd'], ['Алгебра', '№1', '2026-11-30'], ['История', '§9', '2026-12-02'], ['Химия', 'старое', '2026-11-20']],
+  }
+  const v = buildView(d, at(7, 0))
+  assert.deepEqual(v.hwRows.map(r => [r.head, r.subject, r.mark]), [['СЕГОДНЯ', 'Алгебра', '○'], ['', 'Физика', '✓'], ['СР, 2', 'История', '○']])
+  assert.equal(v.hwTitle, 'сегодня: осталось 1 из 2')
+  assert.deepEqual(toggleHomework(d, 'Алгебра', '2026-11-30', '№1'), { t: 'hw', s: 'Алгебра', d: '2026-11-30', x: '№1', v: 1 })
+  assert.equal(buildView(d, at(7, 0)).hwTitle, 'сегодня: всё сделано')
+  // the "next" card only shows open homework
+  assert.equal(buildView(d, at(7, 0)).hero.hw, '')
+})
+
+test('stale diary, holidays, buzz 2 minutes before the bell', () => {
+  const h = 3600000
+  assert.equal(staleLabel(0, 10 * h), '')
+  assert.equal(staleLabel(5 * h, 10 * h), '5 ч назад')
+  const q = [['2026-09-01', '2026-10-24'], ['2026-11-05', '2026-12-27'], ['2027-01-12', '2027-03-20']]
+  assert.equal(holidayLine(q, at(7, 0)), 'до каникул 28 дней')
+  assert.equal(holidayLine(q, new Date(2027, 0, 9)), 'каникулы, ещё 3 дня')
+  assert.equal(buildView(data, at(9, 13)).buzz, '2026-11-30 08:30')
+  assert.equal(buildView(data, at(9, 10)).buzz, '')
+})

@@ -1,76 +1,124 @@
 <template>
   <div class="page">
-    <scroll class="scroll" scroll-y="true" bounces="true">
-      <div class="head">
-        <text class="date">{{date}}</text>
+    <scroll id="sc" class="scroll" scroll-y="true" bounces="true">
+      <!-- header: which screen + dots; tap = next screen (a sideways swipe is "back" on the band) -->
+      <div class="head" onclick="nextPage">
+        <div class="ptl">
+          <text class="ptitle">{{pageName}}</text>
+          <div class="dots">
+            <div class="{{$item.c}}" for="{{dots}}"></div>
+          </div>
+        </div>
         <text class="clock">{{clock}}</text>
       </div>
+      <text class="stale" if="{{stale}}">⟳ дневник обновлён {{stale}}</text>
 
-      <!-- the newest marks, first thing on the screen -->
-      <div class="marks" if="{{topMarks.length > 0}}">
-        <div class="mk" for="{{topMarks}}">
-          <text class="mkv {{$item.cls}}">{{$item.value}}</text>
-          <text class="mks">{{$item.subject}}</text>
+      <!-- 1. Сейчас -->
+      <div class="pg" if="{{page === 0}}">
+        <text class="date">{{date}}</text>
+        <div class="marks" if="{{topMarks.length > 0}}">
+          <div class="mk" for="{{topMarks}}">
+            <text class="mkv {{$item.cls}}">{{$item.value}}</text>
+            <text class="mks">{{$item.subject}}</text>
+          </div>
+        </div>
+        <div class="glance" onclick="tapRefresh">
+          <text class="label">{{heroLabel}}</text>
+          <div class="bigrow">
+            <text class="{{hero.bigCls}}">{{hero.big}}</text>
+            <text class="unit" if="{{hero.unit}}">{{hero.unit}}</text>
+          </div>
+          <div class="track" if="{{hero.progress >= 0}}">
+            <div class="fill" style="width: {{barW}}px;"></div>
+          </div>
+          <text class="nowline" if="{{hero.nowLine}}">{{hero.nowLine}}</text>
+        </div>
+        <div class="next">
+          <text class="nlabel">{{nextLabel}}</text>
+          <text class="ntitle">{{hero.nextTitle}}</text>
+          <text class="nsub">{{hero.nextSub}}</text>
+          <text class="kr" if="{{hero.test}}">КОНТРОЛЬНАЯ</text>
+          <text class="hw" if="{{hero.hw}}">ДЗ: {{hero.hw}}</text>
+          <text class="dayline" if="{{hero.dayLine}}">{{hero.dayLine}}</text>
+        </div>
+        <div class="refresh" onclick="refreshSchool">
+          <text class="refresh-t {{refreshCls}}">{{refreshText}}</text>
+        </div>
+        <text class="h" if="{{rows.length > 0}}">{{listTitle}}</text>
+        <div class="row" for="{{rows}}">
+          <text class="time {{$item.tcls}}">{{$item.start}}</text>
+          <div class="dotbox">
+            <div class="{{$item.dot}}"></div>
+          </div>
+          <div class="col">
+            <text class="subj {{$item.scls}}">{{$item.subject}}</text>
+            <text class="room" if="{{$item.room}}">каб. {{$item.room}}</text>
+            <text class="note" if="{{$item.note}}">{{$item.note}}</text>
+            <text class="krs" if="{{$item.test}}">контрольная</text>
+          </div>
         </div>
       </div>
 
-      <!-- first screen = a glance at the wrist: minutes to the bell, what's on, what's next -->
-      <div class="glance" onclick="tapRefresh">
-        <text class="label">{{heroLabel}}</text>
-        <div class="bigrow">
-          <text class="{{hero.bigCls}}">{{hero.big}}</text>
-          <text class="unit" if="{{hero.unit}}">{{hero.unit}}</text>
-        </div>
-        <div class="track" if="{{hero.progress >= 0}}">
-          <div class="fill" style="width: {{barW}}px;"></div>
-        </div>
-        <text class="nowline" if="{{hero.nowLine}}">{{hero.nowLine}}</text>
-      </div>
-
-      <div class="next">
-        <text class="nlabel">{{nextLabel}}</text>
-        <text class="ntitle">{{hero.nextTitle}}</text>
-        <text class="nsub">{{hero.nextSub}}</text>
-        <text class="hw" if="{{hero.hw}}">ДЗ: {{hero.hw}}</text>
-        <text class="dayline" if="{{hero.dayLine}}">{{hero.dayLine}}</text>
-      </div>
-      <div class="refresh" onclick="refreshSchool">
-        <text class="refresh-t {{refreshCls}}">{{refreshText}}</text>
-      </div>
-      <text class="more" if="{{rows.length > 0}}">⌄</text>
-
-      <text class="h" if="{{rows.length > 0}}">{{listTitle}}</text>
-      <div class="row" for="{{rows}}">
-        <text class="time {{$item.tcls}}">{{$item.start}}</text>
-        <div class="dotbox">
-          <div class="{{$item.dot}}"></div>
-        </div>
-        <div class="col">
-          <text class="subj {{$item.scls}}">{{$item.subject}}</text>
-          <text class="room" if="{{$item.room}}">каб. {{$item.room}}</text>
-          <text class="note" if="{{$item.note}}">{{$item.note}}</text>
+      <!-- 2. Завтра -->
+      <div class="pg" if="{{page === 1}}">
+        <text class="h" if="{{tomorrow.title}}">{{tomorrow.title}}</text>
+        <text class="tline" if="{{tomorrow.line}}">{{tomorrow.line}}</text>
+        <text class="empty" if="{{!tomorrow.title}}">На неделе уроков больше нет</text>
+        <div class="trow" for="{{tomorrow.rows}}">
+          <text class="time">{{$item.start}}</text>
+          <div class="col">
+            <text class="subj {{$item.scls}}">{{$item.subject}}</text>
+            <text class="room" if="{{$item.room}}">каб. {{$item.room}}</text>
+            <text class="note" if="{{$item.note}}">{{$item.note}}</text>
+            <text class="krs" if="{{$item.test}}">контрольная</text>
+            <text class="thw" if="{{$item.hw}}">ДЗ: {{$item.hw}}</text>
+          </div>
         </div>
       </div>
 
-      <text class="h" if="{{gradeRows.length > 0}}">НЕДАВНИЕ ОЦЕНКИ</text>
-      <div class="grow" for="{{gradeRows}}">
-        <div class="tile">
-          <text class="gv {{$item.a.cls}}">{{$item.a.value}}</text>
-          <text class="gs">{{$item.a.subject}}</text>
-        </div>
-        <div class="tile" if="{{$item.b}}">
-          <text class="gv {{$item.b.cls}}">{{$item.b.value}}</text>
-          <text class="gs">{{$item.b.subject}}</text>
+      <!-- 3. ДЗ: tap a task to tick it off (the phone gets it too) -->
+      <div class="pg" if="{{page === 2}}">
+        <text class="tline" if="{{hwTitle}}">{{hwTitle}}</text>
+        <text class="empty" if="{{hwRows.length === 0}}">Домашних заданий нет</text>
+        <div class="hwi" for="{{hwRows}}">
+          <text class="h" if="{{$item.head}}">{{$item.head}}</text>
+          <div class="hwrow" onclick="tickHw($idx)">
+            <text class="hmark {{$item.mcls}}">{{$item.mark}}</text>
+            <div class="col">
+              <text class="hsubj {{$item.tcls}}">{{$item.subject}}</text>
+              <text class="krs" if="{{$item.test}}">контрольная</text>
+              <text class="htext {{$item.tcls}}">{{$item.text}}</text>
+            </div>
+          </div>
         </div>
       </div>
 
-      <text class="h" if="{{avgRows.length > 0}}">СРЕДНИЙ БАЛЛ</text>
-      <div class="arow" for="{{avgRows}}">
-        <text class="asubj">{{$item.subject}}</text>
-        <text class="aval {{$item.cls}}">{{$item.value}}</text>
+      <!-- 4. Оценки -->
+      <div class="pg" if="{{page === 3}}">
+        <text class="h" if="{{gradeRows.length > 0}}">НЕДАВНИЕ ОЦЕНКИ</text>
+        <text class="empty" if="{{gradeRows.length === 0}}">Оценок пока нет</text>
+        <div class="grow" for="{{gradeRows}}">
+          <div class="tile">
+            <text class="gv {{$item.a.cls}}">{{$item.a.value}}</text>
+            <text class="gs">{{$item.a.subject}}</text>
+          </div>
+          <div class="tile" if="{{$item.b}}">
+            <text class="gv {{$item.b.cls}}">{{$item.b.value}}</text>
+            <text class="gs">{{$item.b.subject}}</text>
+          </div>
+        </div>
+        <text class="h" if="{{avgRows.length > 0}}">СРЕДНИЙ БАЛЛ</text>
+        <div class="arow" for="{{avgRows}}">
+          <text class="asubj">{{$item.subject}}</text>
+          <text class="aval {{$item.cls}}">{{$item.value}}</text>
+        </div>
       </div>
 
+      <div class="nextpage" onclick="nextPage">
+        <text class="nextpage-t">{{nextName}}  ›</text>
+      </div>
       <text class="foot">{{foot}}</text>
+      <text class="foot" if="{{holiday}}">{{holiday}}</text>
       <text class="dbg" if="{{!hasData}}">{{dbg}}</text>
     </scroll>
   </div>
@@ -80,7 +128,7 @@
 import storage from '@system.storage'
 import vibrator from '@system.vibrator'
 import interconnect from '@system.interconnect'
-import { buildView, parseIncoming, parseStatus, describeIncoming } from '../../common/school'
+import { buildView, parseIncoming, parseStatus, describeIncoming, toggleHomework } from '../../common/school'
 
 const KEY = 'school'
 const TRACK = 176 // progress track width, px
@@ -89,6 +137,8 @@ let conn = null
 let timer = null
 let listSig = ''
 let refreshTimer = null
+let lastBuzz = ''
+const PAGES = ['Сейчас', 'Завтра', 'ДЗ', 'Оценки']
 // link diagnostics, shown in small print at the bottom
 const link = { state: '…', asked: 0, askFail: '', got: 0, last: '', ack: '' }
 
@@ -110,6 +160,51 @@ export default {
     topMarks: [],
     refreshText: '↻  Обновить дневник',
     refreshCls: '',
+    page: 0,
+    pageName: 'Сейчас',
+    nextName: 'Завтра',
+    dots: [{ c: 'don' }, { c: 'doff' }, { c: 'doff' }, { c: 'doff' }],
+    tomorrow: { title: '', line: '', rows: [] },
+    hwRows: [],
+    hwTitle: '',
+    stale: '',
+    holiday: '',
+  },
+
+  /** Next screen (wraps around), with a tick of vibration. */
+  nextPage() {
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {}
+    this.showPage((this.page + 1) % PAGES.length)
+  },
+
+  showPage(p) {
+    this.page = p
+    this.pageName = PAGES[p]
+    this.nextName = PAGES[(p + 1) % PAGES.length]
+    this.dots = PAGES.map((x, i) => ({ c: i === p ? 'don' : 'doff' }))
+    try {
+      this.$element('sc').scrollTo({ top: 0 })
+    } catch (e) {}
+  },
+
+  /** A task tapped on the ДЗ screen: tick it here at once, tell the phone, keep it in storage. */
+  tickHw(i) {
+    const row = this.hwRows[i]
+    if (!row || !school) return
+    const msg = toggleHomework(school, row.s, row.d, row.x)
+    if (!msg) return
+    try {
+      vibrator.vibrate({ mode: 'short' })
+    } catch (e) {}
+    storage.set({ key: KEY, value: JSON.stringify(school) })
+    this.refresh()
+    if (conn) {
+      try {
+        conn.send({ data: msg, success: () => {}, fail: () => {} })
+      } catch (e) {}
+    }
   },
 
   onInit() {
@@ -322,9 +417,21 @@ export default {
     this.nextLabel = v.hero.nextLabel.toUpperCase()
     this.barW = Math.max(8, Math.round(TRACK * Math.max(0, v.hero.progress)))
     // Lists are the expensive part to redraw: only touch them when they changed.
-    const sig = JSON.stringify([v.listTitle, v.rows, v.avgRows, v.gradeRows, v.topMarks, v.foot])
+    this.stale = v.stale
+    this.holiday = v.holiday
+    // 2 minutes before the bell (only while the app is open; the phone also sends a notification)
+    if (v.buzz && v.buzz !== lastBuzz) {
+      lastBuzz = v.buzz
+      try {
+        vibrator.vibrate({ mode: 'long' })
+      } catch (e) {}
+    }
+    const sig = JSON.stringify([v.listTitle, v.rows, v.avgRows, v.gradeRows, v.topMarks, v.foot, v.tomorrow, v.hwRows, v.hwTitle])
     if (sig !== listSig) {
       listSig = sig
+      this.tomorrow = v.tomorrow
+      this.hwRows = v.hwRows
+      this.hwTitle = v.hwTitle
       this.topMarks = v.topMarks
       this.listTitle = v.listTitle
       this.rows = v.rows
@@ -357,9 +464,122 @@ export default {
   align-items: center;
   padding: 0 8px;
 }
+.ptl {
+  flex-direction: column;
+}
+.ptitle {
+  font-size: 18px;
+  font-weight: bold;
+  color: #d7f75b;
+}
+.dots {
+  flex-direction: row;
+  margin-top: 4px;
+}
+.don {
+  width: 14px;
+  height: 5px;
+  border-radius: 3px;
+  margin-right: 4px;
+  background-color: #d7f75b;
+}
+.doff {
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  margin-right: 4px;
+  background-color: #3a3c44;
+}
+.pg {
+  flex-direction: column;
+}
 .date {
-  font-size: 17px;
+  font-size: 16px;
   color: #8d8f98;
+  padding: 8px 8px 0 8px;
+}
+.stale {
+  font-size: 15px;
+  color: #ffc46b;
+  padding: 6px 8px 0 8px;
+}
+.kr {
+  font-size: 15px;
+  font-weight: bold;
+  color: #ff7b6e;
+  margin-top: 6px;
+}
+.krs {
+  font-size: 15px;
+  color: #ff7b6e;
+}
+.tline {
+  font-size: 17px;
+  color: #c9e86a;
+  padding: 0 8px 6px 8px;
+}
+.empty {
+  font-size: 18px;
+  color: #8d8f98;
+  text-align: center;
+  margin-top: 40px;
+}
+.trow {
+  flex-direction: row;
+  padding: 8px 8px;
+}
+.thw {
+  font-size: 16px;
+  color: #f1eee6;
+  margin-top: 4px;
+  lines: 3;
+  text-overflow: ellipsis;
+}
+.hwi {
+  flex-direction: column;
+}
+.hwrow {
+  flex-direction: row;
+  margin: 3px 0;
+  padding: 10px 10px;
+  border-radius: 20px;
+  background-color: #121317;
+}
+.hmark {
+  width: 26px;
+  font-size: 20px;
+  font-weight: bold;
+}
+.hopen {
+  color: #d7f75b;
+}
+.hdone {
+  color: #7be39b;
+}
+.hsubj {
+  font-size: 18px;
+  font-weight: bold;
+  color: #f1eee6;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+.htext {
+  font-size: 16px;
+  color: #b4b6bd;
+  lines: 4;
+  text-overflow: ellipsis;
+}
+.nextpage {
+  margin-top: 18px;
+  padding: 12px 10px;
+  border-radius: 22px;
+  background-color: #1b1d22;
+  justify-content: center;
+}
+.nextpage-t {
+  font-size: 17px;
+  color: #f1eee6;
+  text-align: center;
 }
 .clock {
   font-size: 18px;
