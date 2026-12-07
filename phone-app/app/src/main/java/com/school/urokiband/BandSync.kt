@@ -25,9 +25,32 @@ import java.time.format.DateTimeFormatter
 class BandService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Screen turned on: redraw the widgets, in case the firmware held back the bell alarm. */
+    private val screenOn = object : android.content.BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            runCatching {
+                Repo.invalidate() // this process may hold an old copy of the data
+                WidgetUpdater.updateAll(ctx)
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         installQuietCrashHandler(this)
+        runCatching {
+            val filter = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenOn, filter, RECEIVER_NOT_EXPORTED)
+            else registerReceiver(screenOn, filter)
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOn) }
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

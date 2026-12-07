@@ -225,25 +225,33 @@ object WidgetUpdater {
             setTextColor(R.id.n_subj, ctx.getColor(color))
         }
 
-    /** Wake up exactly when a lesson starts/ends so the widget is never stale. */
-    private fun schedule(ctx: Context, st: DayStatus, hasWidgets: Boolean) {
+    /**
+     * Wake up exactly at the bell so the countdown never runs past 0:00 into the minus.
+     * The bell alarm and the 5-minute progress tick are two separate PendingIntents:
+     * before 1.6.1 they shared one, so during a lesson the inexact tick replaced the exact
+     * bell alarm, and when the system delivered the tick late the chronometer went negative.
+     */
+    internal fun schedule(ctx: Context, st: DayStatus, hasWidgets: Boolean) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        val pi = PendingIntent.getBroadcast(
-            ctx, 1, Intent(ctx, LessonWidget::class.java).setAction(ACTION_TICK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val bell = tickIntent(ctx, 1)
+        val progress = tickIntent(ctx, 3)
         if (!hasWidgets) {
-            am.cancel(pi); return
+            am.cancel(bell); am.cancel(progress); return
         }
         val at = st.validUntil.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 1_000
-        val progressTick = System.currentTimeMillis() + 5 * 60_000
-        if (st.current != null && progressTick < at) {
-            // During a lesson: cheap, inexact refresh so the progress bar moves.
-            am.set(AlarmManager.RTC, progressTick, pi)
-        } else if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pi)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, bell)
         } else {
-            am.setWindow(AlarmManager.RTC, at, 60_000, pi)
+            am.setWindow(AlarmManager.RTC_WAKEUP, at, 30_000, bell)
         }
+        val progressTick = System.currentTimeMillis() + 5 * 60_000
+        // During a lesson: cheap, inexact refresh so the progress bar moves (never near the bell).
+        if (st.current != null && progressTick < at - 60_000) am.set(AlarmManager.RTC, progressTick, progress)
+        else am.cancel(progress)
     }
+
+    private fun tickIntent(ctx: Context, code: Int) = PendingIntent.getBroadcast(
+        ctx, code, Intent(ctx, LessonWidget::class.java).setAction(ACTION_TICK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 }
