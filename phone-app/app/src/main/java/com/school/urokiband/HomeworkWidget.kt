@@ -49,7 +49,7 @@ class HomeworkWidget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, R.layout.widget_hw)
             v.setInt(R.id.h_root, "setBackgroundResource", WidgetUpdater.background(ctx))
             val list = upcomingHomework(data, today)
-            v.setTextViewText(R.id.h_title, homeworkHeader(list, today).uppercase())
+            v.setTextViewText(R.id.h_title, homeworkHeader(list, today))
             v.removeAllViews(R.id.h_list)
             val max = ((heightDp - 44) / 38).coerceIn(2, 8)
             if (list.isEmpty()) {
@@ -58,13 +58,14 @@ class HomeworkWidget : AppWidgetProvider() {
                 v.setViewVisibility(R.id.h_empty, View.GONE)
                 list.take(max).forEachIndexed { i, h ->
                     val row = RemoteViews(ctx.packageName, R.layout.widget_hw_row)
-                    row.setTextViewText(R.id.r_check, if (h.done) "✓" else "○")
-                    row.setTextColor(R.id.r_check, ctx.getColor(if (h.done) R.color.grade5 else R.color.accent))
                     val date = runCatching { LocalDate.parse(h.due) }.getOrNull()
                     val test = date != null && data.isTest(h.subject, date)
                     row.setTextViewText(R.id.r_subj, h.subject + (date?.let { " · " + dayLabel(it, today) } ?: "") + if (test) " · КР" else "")
                     row.setTextColor(R.id.r_subj, ctx.getColor(if (h.done) R.color.faint else if (test) R.color.grade2 else R.color.chalk))
-                    row.setTextViewText(R.id.r_text, h.text)
+                    // done = crossed out, as in a paper diary (no tick marks)
+                    row.setTextViewText(R.id.r_text, if (!h.done) h.text else android.text.SpannableString(h.text).apply {
+                        setSpan(android.text.style.StrikethroughSpan(), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    })
                     row.setTextColor(R.id.r_text, ctx.getColor(if (h.done) R.color.faint else R.color.dim))
                     val tick = Intent(ctx, HomeworkWidget::class.java).setAction(ACTION_TICK_HW)
                         .setData(Uri.parse("uroki://hw/$i/${h.hashCode()}"))

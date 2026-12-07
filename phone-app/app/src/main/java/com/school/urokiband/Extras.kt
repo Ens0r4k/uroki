@@ -106,7 +106,7 @@ fun scheduleChanges(old: SchoolData, new: SchoolData, now: LocalDateTime): List<
                 same == null && live.none { it.subject == w.subject } -> parts += "отменён урок: ${w.subject}"
                 same != null && same.subject != w.subject -> {
                     val n = live.indexOf(same) + 1
-                    parts += "$n-й урок: вместо «${w.subject}» — ${same.subject}"
+                    parts += "$n-й урок: вместо «${w.subject}» будет ${same.subject}"
                 }
                 same != null && same.room != w.room && same.room.isNotBlank() ->
                     parts += "${same.subject}: каб. ${same.room}" + if (w.room.isNotBlank()) " вместо ${w.room}" else ""
@@ -235,7 +235,7 @@ fun goalState(marks: List<Int>, goal: Int, left: Int): GoalState {
     if (marks.isNotEmpty() && levelOf(marks.average()) >= goal) return GoalState("цель $goal: выходит", true, false)
     val need = fivesNeeded(marks, goal)
     val warn = need > left
-    val text = if (warn) "цель $goal: нужно ${fivesWord(need)}, а уроков осталось $left — без исправления двоек не успеть"
+    val text = if (warn) "цель $goal: нужно ${fivesWord(need)}, а уроков осталось $left, без исправления двоек не успеть"
     else "цель $goal: ещё ${fivesWord(need)} · уроков до конца четверти: $left"
     return GoalState(text, false, warn)
 }
@@ -264,7 +264,7 @@ fun eveningReminder(data: SchoolData, now: LocalDateTime): Pair<String, String>?
             open.isEmpty() -> add("всё ДЗ сделано")
             else -> add("ДЗ не сделано: " + open.map { it.subject }.distinct().joinToString(", "))
         }
-        add("первый — ${first.subject}" + if (first.room.isNotBlank()) ", каб. ${first.room}" else "")
+        add("первый: ${first.subject}" + if (first.room.isNotBlank()) ", каб. ${first.room}" else "")
     }
     return title to parts.joinToString(" · ")
 }
@@ -317,14 +317,14 @@ fun weeklySummary(data: SchoolData, now: LocalDateTime): Pair<String, String>? {
             if (prev == null) "" else ", средний ${avgText(all)}$delta"
     }
     val bySubject = week.groupBy { it.subject }.mapValues { marksOf(it.value) }.filterValues { it.isNotEmpty() }
-    bySubject.maxByOrNull { it.value.average() }?.let { parts += "лучше всего — ${it.key}" }
+    bySubject.maxByOrNull { it.value.average() }?.let { parts += "лучше всего: ${it.key}" }
     // "просел": the subject whose average fell the most because of this week's marks
     val drops = bySubject.keys.mapNotNull { s ->
         val old = marksOf(before.filter { it.subject == s }).takeIf { it.isNotEmpty() }?.average() ?: return@mapNotNull null
         val new = marksOf(data.grades.filter { it.subject == s }).average()
         (s to new - old).takeIf { it.second < -0.05 }
     }
-    drops.minByOrNull { it.second }?.let { parts += "просел — ${it.first}" }
+    drops.minByOrNull { it.second }?.let { parts += "просел: ${it.first}" }
     // goals in danger
     val terms = data.termsOrDefault(today)
     val term = terms.getOrNull(termIndex(terms, today))

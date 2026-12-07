@@ -33,7 +33,7 @@ class SessionTest {
             t0 + 8 * h to "expired",
             t0 + 8 * h + 60_000 to "quiet",
         ))
-        assertTrue(text, text.contains("вход устарел — прожил 5 ч 20 мин"))
+        assertTrue(text, text.contains("вход устарел, прожил 5 ч 20 мин"))
         assertTrue(text, text.contains("тихий вход не удался"))
         assertTrue(text, text.contains("прожил 1 ч 0 мин"))
         assertTrue(text, text.contains("тихий вход удался"))

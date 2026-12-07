@@ -16,25 +16,25 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="6dp">
+        android:paddingBottom="4dp">
 
         <TextView
             android:id="@+id/h_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.08"
+            android:fontFamily="serif"
             android:maxLines="1"
             android:ellipsize="end"
-            android:text="ДЗ ЗАВТРА · ОСТАЛОСЬ 2 ИЗ 3"
-            android:textColor="@color/accent"
-            android:textSize="10sp" />
+            android:text="ДЗ завтра · осталось 2 из 3"
+            android:textColor="@color/chalk"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Уроки ›"
+            android:text="Уроки"
             android:textColor="@color/dim"
             android:textSize="10sp" />
     </LinearLayout>

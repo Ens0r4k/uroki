@@ -126,7 +126,7 @@ class ChangesTest {
         assertEquals(1, ch.size)
         assertEquals("Завтра: изменения в расписании", ch[0].first)
         assertTrue(ch[0].second, ch[0].second.contains("каб. 7 вместо 5"))
-        assertTrue(ch[0].second, ch[0].second.contains("2-й урок: вместо «Физика» — География"))
+        assertTrue(ch[0].second, ch[0].second.contains("2-й урок: вместо «Физика» будет География"))
         assertTrue(ch[0].second, ch[0].second.contains("отменён урок: История"))
     }
 
@@ -183,7 +183,7 @@ class GoalsAndSummaryTest {
         ))
         val (title, text) = eveningReminder(d, at("19:00"))!!
         assertEquals("Завтра 2 урока, с 08:30", title)
-        assertEquals("контрольная: Физика · ДЗ не сделано: Химия · первый — Химия, каб. 5", text)
+        assertEquals("контрольная: Физика · ДЗ не сделано: Химия · первый: Химия, каб. 5", text)
         assertNull(eveningReminder(WEEK, at("19:00", THU.plusDays(1)))) // Saturday: no lessons
     }
 
@@ -200,8 +200,8 @@ class GoalsAndSummaryTest {
         ))
         val (title, text) = weeklySummary(d, at("18:00"))!!
         assertTrue(title, title.startsWith("Неделя: 3 оценки"))
-        assertTrue(text, text.contains("лучше всего — Алгебра"))
-        assertTrue(text, text.contains("просел — Физика"))
+        assertTrue(text, text.contains("лучше всего: Алгебра"))
+        assertTrue(text, text.contains("просел: Физика"))
     }
 
     @Test fun staleness() {

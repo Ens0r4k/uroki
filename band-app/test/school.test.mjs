@@ -34,7 +34,7 @@ test('during a lesson: minutes to the bell + progress', () => {
   assert.ok(Math.abs(v.hero.progress - 10 / 45) < 1e-9)
   assert.equal(v.hero.nextTitle, 'Физика')
   assert.deepEqual(v.rows.map(r => [r.state, r.dot]), [['now', 'dnow'], ['next', 'dnext']])
-  assert.equal(v.listTitle, 'СЕГОДНЯ')
+  assert.equal(v.listTitle, 'Сегодня')
   assert.equal(v.hero.dayLine, 'домой в 10:10')
   assert.deepEqual(v.rows.map(r => [r.tcls, r.scls]), [['now', 'now'], ['now', '']])
 })
@@ -55,7 +55,7 @@ test('after school: list switches to the next school day', () => {
   assert.equal(v.hero.big, 'Всё')
   assert.equal(v.hero.nextLabel, 'В ср')
   assert.equal(v.hero.nextTitle, 'История')
-  assert.equal(v.listTitle, 'СР')
+  assert.equal(v.listTitle, 'Ср')
   assert.deepEqual(v.rows.map(r => r.subject), ['История'])
   assert.equal(v.hero.dayLine, '1 урок, до 09:15')
 })
@@ -65,7 +65,7 @@ test('tuesday says tomorrow', () => {
   assert.equal(v.hero.label, 'Сегодня')
   assert.equal(v.hero.big, 'Отдых')
   assert.equal(v.hero.nextLabel, 'Завтра')
-  assert.equal(v.listTitle, 'ЗАВТРА')
+  assert.equal(v.listTitle, 'Завтра')
 })
 
 test('grades as tiles, two per row, newest first', () => {
@@ -154,7 +154,7 @@ test('bells from the phone: normal fixes times, shortened only on chosen dates',
 test('tomorrow page: next school day with homework and tests', () => {
   const d = { ...data, h: [['История', '§9', '2026-12-02']], k: [['История', '2026-12-02']] }
   const v = buildView(d, at(15, 0))
-  assert.equal(v.tomorrow.title, 'СР, 2 ДЕКАБРЯ')
+  assert.equal(v.tomorrow.title, 'Ср, 2 декабря')
   assert.equal(v.tomorrow.line, '1 урок · 08:30–09:15')
   assert.deepEqual(v.tomorrow.rows.map(r => [r.subject, r.test, r.hw]), [['История', true, '§9']])
   assert.ok(isTest(d, 'История', new Date(2026, 11, 2)))
@@ -166,7 +166,7 @@ test('homework page: by day, ticked last, tapping toggles and makes a message fo
     h: [['Физика', '§5', '2026-11-30', 'd'], ['Алгебра', '№1', '2026-11-30'], ['История', '§9', '2026-12-02'], ['Химия', 'старое', '2026-11-20']],
   }
   const v = buildView(d, at(7, 0))
-  assert.deepEqual(v.hwRows.map(r => [r.head, r.subject, r.mark]), [['СЕГОДНЯ', 'Алгебра', '○'], ['', 'Физика', '✓'], ['СР, 2', 'История', '○']])
+  assert.deepEqual(v.hwRows.map(r => [r.head, r.subject, r.done]), [['Сегодня', 'Алгебра', false], ['', 'Физика', true], ['Ср, 2', 'История', false]])
   assert.equal(v.hwTitle, 'сегодня: осталось 1 из 2')
   assert.deepEqual(toggleHomework(d, 'Алгебра', '2026-11-30', '№1'), { t: 'hw', s: 'Алгебра', d: '2026-11-30', x: '№1', v: 1 })
   assert.equal(buildView(d, at(7, 0)).hwTitle, 'сегодня: всё сделано')

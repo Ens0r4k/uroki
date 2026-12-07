@@ -1,23 +1,28 @@
 <resources>
-    <!-- "Night school board": graphite surface, warm chalk text, one highlighter accent -->
-    <color name="bg">#0B0C0E</color>
-    <color name="board_top">#191A20</color>
-    <color name="board_bottom">#0F1013</color>
-    <color name="stroke">#1FFFFFFF</color>
-    <color name="hairline">#14FFFFFF</color>
-    <color name="surface">#15161B</color>
-    <color name="surface2">#1E1F26</color>
-    <color name="chalk">#F1EEE6</color>
-    <color name="dim">#8D8F98</color>
-    <color name="faint">#4E5058</color>
-    <color name="accent">#D7F75B</color>
-    <color name="accent_soft">#26D7F75B</color>
-    <color name="on_accent">#14150F</color>
-    <color name="grade5">#7BE39B</color>
-    <color name="grade4">#86B8FF</color>
-    <color name="grade3">#FFC46B</color>
-    <color name="grade2">#FF7B6E</color>
-    <color name="icon_bg">#15161B</color>
+    <!--
+      "Дневник мелом": a slate board, chalk text, ruled lines instead of cards.
+      One accent (yellow chalk) for "now". Marks are not a rainbow: 5 and 4 are plain chalk,
+      only a 3 (ochre) and a 2 (teacher's red pen) stand out, because those need attention.
+    -->
+    <color name="bg">#121311</color>
+    <color name="board_top">#121311</color>
+    <color name="board_bottom">#121311</color>
+    <color name="rule">#2C2D29</color>
+    <color name="stroke">#2C2D29</color>
+    <color name="hairline">#2C2D29</color>
+    <color name="surface">#1A1B18</color>
+    <color name="surface2">#1E1F1C</color>
+    <color name="chalk">#ECE8DD</color>
+    <color name="dim">#8F8C82</color>
+    <color name="faint">#57554E</color>
+    <color name="accent">#E3C55F</color>
+    <color name="accent_soft">#33E3C55F</color>
+    <color name="on_accent">#1A1810</color>
+    <color name="grade5">#ECE8DD</color>
+    <color name="grade4">#ABA79B</color>
+    <color name="grade3">#D4924A</color>
+    <color name="grade2">#E25A45</color>
+    <color name="icon_bg">#121311</color>
     <!-- old names kept for code that still uses them -->
     <color name="text">@color/chalk</color>
     <color name="text_dim">@color/dim</color>

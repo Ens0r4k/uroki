@@ -284,6 +284,6 @@ private fun widgetModelBase(data: SchoolData, st: DayStatus, now: LocalDateTime)
     }
     return WidgetModel(
         dateLine, "", "Расписание", "Пока пусто", "добавь уроки в приложении",
-        null, "—", "", emptyList(), -1, "", "", "нажми на заголовок, чтобы открыть «Уроки»",
+        null, "нет", "", emptyList(), -1, "", "", "нажми на заголовок, чтобы открыть «Уроки»",
     )
 }

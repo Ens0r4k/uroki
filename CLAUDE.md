@@ -35,6 +35,16 @@ npm run build     # aiot build --enable-jsc -> dist/com.school.urokiband.debug.<
 - Long inline Python heredocs in the Bash tool sometimes fail to parse; write patch scripts to the scratchpad and run them.
 - Nothing can be verified on the real phone/band from here; the user installs from `ready/` and reports back (crash reports and the «Моя школа» diagnostic report are built in for that).
 
+## Design rules (1.7.0, «дневник мелом»)
+
+The user explicitly rejects the "made by AI" look (a list of 30 signs: gradients, glow/blurred blobs, rainbow colours, shadows, card grids/bento, rounded pills everywhere, glass, neon, violet on black, pastel, emoji and ✓/→/›/✦ glyphs, checkmark lists, em dashes «—» in UI text, Inter/Geist fonts, a coloured side stripe, dot grids). Keep to the current language on phone, widgets and band:
+- slate background (`bg` #121311; band pure black), chalk text, **one** accent = yellow chalk `accent` #E3C55F for "now" only;
+- ruled hairlines (`rule`) instead of cards/boxes; square corners, no gradients/shadows; selected tab/chip = 2dp accent underline;
+- headings and subject names in `serif` (`SERIF_BOLD`), numbers in `sans-serif-condensed`, body Roboto; labels in normal case, not spaced caps;
+- marks: 5 and 4 in chalk (4 a bit dimmer), only 3 (ochre `grade3`) and 2 (red pen `grade2`) are coloured;
+- done homework is crossed out (strikethrough), never ticked; «контрольная» is underlined red text;
+- no em dashes in user-visible strings (use a comma, colon or a new sentence).
+
 ## Architecture (phone-app)
 
 **One data model, two platforms.** `SchoolData` (`Data.kt`) serialises to a compact JSON that is both the on-disk store (`school.json`) and the payload sent to the band, parsed again in `band-app/src/common/school.js`. Keys: `d` weekly template (1=Mon), `dd`+`dr` real lessons by ISO date within a range, `g` grades, `h` homework `[subject,text,due,flags?]` (flags `d` done / `o` own), `ab` absences, `k` tests `[subject,date]`, `bl` bells `{n,s,sd}`, `q` terms `[from,to]`, `gl` goals; band payload only: `a` per-subject averages over *all* grades, `s` last diary sync ms.  `Bells.apply` (in `lessonsForAll`) rewrites lesson times: lesson N gets bell N, offset by bell periods that ended before the day's first lesson; mirrored as `applyBells` in school.js. `forBand()` resolves tests (diary + homework text via `looksLikeTest`) into `k`. Lessons are arrays `[subject, room, start, end, note?]`; `note` is `""`, `"отменён"`, or `"вместо: …"`. `lessonsFor(date)` (dated day if inside `dr`, else template; cancelled excluded) is what every countdown/widget/alarm must use — `lessonsOn(dow)` is only the editable template. `forBand()` trims to ~8 days before sending. Any format change has to be made in both `Data.kt` and `school.js`.

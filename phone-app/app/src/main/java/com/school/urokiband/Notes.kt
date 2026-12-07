@@ -123,8 +123,8 @@ object Reliability {
                 start(a, Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$pkg")),
                     Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details(pkg))
             },
-            Check("Автозапуск и работа в фоне", "в i Manager: «Управление приложениями» → «Автозапуск» → Уроки. " +
-                "Статус здесь не виден — проверь сам", null, "Открыть") { a ->
+            Check("Автозапуск и работа в фоне", "в i Manager: «Управление приложениями», затем «Автозапуск» и Уроки. " +
+                "Статус здесь не виден, проверь сам", null, "Открыть") { a ->
                 start(a,
                     Intent().setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
                     Intent().setClassName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
@@ -138,7 +138,7 @@ object Reliability {
             Check("Точное время", "звонки и обновление дневника минута в минуту", alarms, "Разрешить") { a ->
                 if (Build.VERSION.SDK_INT >= 31) start(a, Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$pkg")), details(pkg))
             },
-            Check("Notify for Xiaomi — то же самое", "через него идёт связь с часами: ему тоже нужны батарея без ограничений и автозапуск",
+            Check("Notify for Xiaomi: то же самое", "через него идёт связь с часами: ему тоже нужны батарея без ограничений и автозапуск",
                 null, "Открыть") { a -> start(a, details("com.mc.xiaomi1")) },
         )
     }

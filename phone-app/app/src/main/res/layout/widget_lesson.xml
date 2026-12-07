@@ -64,24 +64,24 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.1"
                 android:maxLines="1"
-                android:text="СЕЙЧАС"
+                android:text="Сейчас"
                 android:textColor="@color/accent"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/w_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="serif"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:paddingTop="2dp"
                 android:text="Физика"
                 android:textColor="@color/chalk"
-                android:textSize="22sp" />
+                android:textSize="22sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/w_sub"
@@ -108,7 +108,7 @@
                     android:fontFamily="sans-serif-condensed"
                     android:includeFontPadding="false"
                     android:textColor="@color/chalk"
-                    android:textSize="30sp"
+                    android:textSize="34sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -141,7 +141,7 @@
             android:layout_width="1dp"
             android:layout_height="match_parent"
             android:layout_marginHorizontal="12dp"
-            android:background="@color/hairline" />
+            android:background="@color/rule" />
 
         <!-- right: what's after + latest marks -->
         <LinearLayout
@@ -154,12 +154,11 @@
                 android:id="@+id/w_up_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.1"
+                android:fontFamily="serif"
                 android:maxLines="1"
-                android:text="ДАЛЬШЕ"
+                android:text="Дальше"
                 android:textColor="@color/dim"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <!-- rows added from code (widget_next_row.xml) -->
             <LinearLayout

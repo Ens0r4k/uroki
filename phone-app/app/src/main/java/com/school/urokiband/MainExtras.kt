@@ -31,6 +31,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.school.urokiband.MainActivity.Companion.CONDENSED_BOLD
 import com.school.urokiband.MainActivity.Companion.MEDIUM
+import com.school.urokiband.MainActivity.Companion.SERIF
+import com.school.urokiband.MainActivity.Companion.SERIF_BOLD
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -45,38 +47,32 @@ private fun MainActivity.chip(label: String, on: Boolean, onClick: () -> Unit) =
     textSize = 14f
     typeface = MEDIUM
     gravity = Gravity.CENTER
-    setPadding(dp(14), dp(8), dp(14), dp(8))
+    setPadding(dp(8), dp(8), dp(8), dp(8))
     setBackgroundResource(if (on) R.drawable.chip_selected else R.drawable.chip)
-    setTextColor(getColor(if (on) R.color.on_accent else R.color.dim))
+    setTextColor(getColor(if (on) R.color.chalk else R.color.dim))
     setOnClickListener { onClick() }
 }
 
 private fun MainActivity.card(pad: Int = 16) = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setBackgroundResource(R.drawable.row_bg)
-    setPadding(dp(pad), dp(12), dp(pad), dp(12))
-    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) }
+    setPadding(dp(4), dp(12), dp(4), dp(12))
+    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
 }
 
-internal fun MainActivity.testBadge() = text("КОНТРОЛЬНАЯ", 11f, R.color.grade2, MEDIUM).apply {
-    letterSpacing = 0.1f
-    setPadding(dp(8), dp(3), dp(8), dp(3))
-    background = GradientDrawable().apply {
-        cornerRadius = dp(8).toFloat()
-        setColor((getColor(R.color.grade2) and 0x00FFFFFF) or 0x26000000)
-    }
+/** Written in red pen, like a teacher's note in the diary margin. */
+internal fun MainActivity.testBadge() = text("контрольная", 14f, R.color.grade2, SERIF_BOLD).apply {
+    paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
     layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(6) }
 }
 
-/** "○  §14, вопросы 1–3" — tap to tick it off; long-press your own task to delete it. */
+/** One task. Tap crosses it out (done), like in a paper diary; long-press deletes your own task. */
 internal fun MainActivity.homeworkLine(h: Homework): View = TextView(this).apply {
-    textSize = 13f
+    textSize = 14f
     maxLines = 4
     ellipsize = TextUtils.TruncateAt.END
     setPadding(0, dp(6), 0, dp(2))
     text = SpannableStringBuilder().apply {
-        append(if (h.done) "✓  " else "○  ", ForegroundColorSpan(getColor(if (h.done) R.color.grade5 else R.color.accent)),
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val from = length
         append(h.text, ForegroundColorSpan(getColor(if (h.done) R.color.faint else R.color.chalk)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (h.done) setSpan(StrikethroughSpan(), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -113,7 +109,7 @@ internal fun MainActivity.dayHeader(data: SchoolData, date: LocalDate, fromDiary
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (data.bells.short.isNotEmpty()) {
             val on = date.toString() in data.bells.shortDays
-            addView(chip(if (on) "сокращённый ✓" else "сокращённый?", on) {
+            addView(chip(if (on) "сокращённый" else "обычный", on) {
                 safely("short day") {
                     Repo.update(context) { d ->
                         val days = if (on) d.bells.shortDays - date.toString() else d.bells.shortDays + date.toString()
@@ -133,10 +129,11 @@ internal fun MainActivity.renderHomework(data: SchoolData, now: LocalDateTime) {
     val today = now.toLocalDate()
     val items = upcomingHomework(data, today)
     if (items.isEmpty()) {
-        list.addView(hint("Домашних заданий нет", "Из дневника они появятся сами. Своё — кнопкой внизу"))
+        list.addView(hint("Домашних заданий нет", "Из дневника они появятся сами. Своё можно добавить кнопкой внизу"))
         return
     }
-    list.addView(text(homeworkHeader(items, today), 15f, R.color.accent, MEDIUM).apply { setPadding(dp(4), 0, 0, dp(4)) })
+    list.addView(text(homeworkHeader(items, today), 20f, R.color.chalk, SERIF_BOLD).apply { setPadding(dp(4), dp(4), 0, 0) })
+    list.addView(text("нажми на задание, чтобы зачеркнуть", 13f, R.color.faint, null).apply { setPadding(dp(4), dp(2), 0, dp(4)) })
     items.groupBy { it.due }.forEach { (due, tasks) ->
         val date = runCatching { LocalDate.parse(due) }.getOrNull()
         list.addView(header(date?.let { longDate(it, today) } ?: due))
@@ -145,10 +142,10 @@ internal fun MainActivity.renderHomework(data: SchoolData, now: LocalDateTime) {
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(text(subject, 16f, if (hs.all { it.done }) R.color.dim else R.color.chalk, MEDIUM),
+                    addView(text(subject, 17f, if (hs.all { it.done }) R.color.dim else R.color.chalk, SERIF_BOLD),
                         LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                     val photos = Notes.photos(context, subject).size
-                    if (photos > 0) addView(text("📷 $photos", 12f, R.color.faint, null))
+                    if (photos > 0) addView(text("фото: $photos", 12f, R.color.faint, null))
                 })
                 if (date != null && data.isTest(subject, date)) addView(testBadge())
                 hs.forEach { addView(homeworkLine(it)) }
@@ -169,7 +166,7 @@ internal fun MainActivity.listen(onText: (String) -> Unit) {
         startActivityForResult(i, MainActivity.REQ_OTHER)
     } catch (e: ActivityNotFoundException) {
         pending = null
-        toast("Голосовой ввод не найден — нажми микрофон на клавиатуре")
+        toast("Голосовой ввод не найден. Нажми микрофон на клавиатуре")
     }
 }
 
@@ -201,7 +198,7 @@ internal fun MainActivity.addHomework() {
         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
     })
-    val mic = chip("🎤  Сказать голосом", false) {
+    val mic = chip("Сказать голосом", false) {
         listen { spoken ->
             val (s, rest) = parseSpoken(spoken, data.subjects)
             if (s != null) subject.setText(s)
@@ -248,11 +245,11 @@ internal fun MainActivity.weeklyCard(data: SchoolData, now: LocalDateTime): View
     if (title.contains("нет")) return null
     return LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.card)
-        setPadding(dp(18), dp(14), dp(18), dp(14))
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(10) }
-        addView(text("ЗА НЕДЕЛЮ", 11f, R.color.accent, MEDIUM).apply { letterSpacing = 0.1f })
-        addView(text(title.removePrefix("Неделя: ").replaceFirstChar { it.uppercase() }, 15f, R.color.chalk, MEDIUM).apply {
+        setBackgroundResource(R.drawable.row_bg)
+        setPadding(dp(4), dp(12), dp(4), dp(14))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) }
+        addView(text("За неделю", 16f, R.color.dim, SERIF))
+        addView(text(title.removePrefix("Неделя: ").replaceFirstChar { it.uppercase() }, 16f, R.color.chalk, MEDIUM).apply {
             setPadding(0, dp(4), 0, 0)
         })
         addView(text(body.replaceFirstChar { it.uppercase() }, 13f, R.color.dim, null).apply { setPadding(0, dp(4), 0, 0) })
@@ -306,7 +303,7 @@ internal fun MainActivity.subjectSheet(subject: String) {
                 13f, R.color.dim, null).apply { setPadding(0, 0, 0, dp(6)) })
         })
         box.addView(TrendView(this, marks), LinearLayout.LayoutParams(MATCH_PARENT, dp(120)).apply { topMargin = dp(10) })
-        box.addView(text("как менялся средний после каждой оценки; линии — границы 5 / 4 / 3", 12f, R.color.faint, null))
+        box.addView(text("как менялся средний после каждой оценки; линии: границы 5, 4 и 3", 12f, R.color.faint, null))
     }
 
     // ---- what if
@@ -320,7 +317,7 @@ internal fun MainActivity.subjectSheet(subject: String) {
         }
         val nums = marks + extra
         val a = nums.average()
-        result.text = "+ ${extra.joinToString(" ")}  →  ${avgText(a)}, выходит ${levelOf(a)}"
+        result.text = "с ${extra.joinToString(" ")} будет ${avgText(a)}, выходит ${levelOf(a)}"
         result.setTextColor(getColor(gradeColorRes(levelOf(a).toString())))
     }
     box.addView(LinearLayout(this).apply {
@@ -348,7 +345,7 @@ internal fun MainActivity.subjectSheet(subject: String) {
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         }
         if (g == null || term == null || today.toString() > term.to) {
-            goalLine.text = if (g == null) "поставь цель — приложение посчитает, сколько нужно пятёрок до конца четверти" else "четверть закончилась"
+            goalLine.text = if (g == null) "поставь цель, и приложение посчитает, сколько нужно пятёрок до конца четверти" else "четверть закончилась"
             goalLine.setTextColor(getColor(R.color.dim))
         } else {
             val st = goalState(marksOf(inTerm), g, lessonsLeft(data, subject, now, LocalDate.parse(term.to)))
@@ -365,7 +362,7 @@ internal fun MainActivity.subjectSheet(subject: String) {
     val thumbs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     fun showThumbs() {
         thumbs.removeAllViews()
-        thumbs.addView(chip("📷  Сфотографировать", false) {
+        thumbs.addView(chip("Сфотографировать", false) {
             val f = Notes.newPhoto(this, subject)
             val uri = Notes.uri(this, f)
             pending = { r -> if (r == null) f.delete(); showThumbs(); render() }
@@ -406,8 +403,7 @@ internal fun MainActivity.subjectSheet(subject: String) {
 /** A small photo; tap to open it full size, long-press to delete. */
 private fun MainActivity.thumb(f: File, changed: () -> Unit): View = ImageView(this).apply {
     scaleType = ImageView.ScaleType.CENTER_CROP
-    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(getColor(R.color.surface2)) }
-    clipToOutline = true
+    setBackgroundColor(getColor(R.color.surface2))
     runCatching {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.path, o)
@@ -485,7 +481,7 @@ internal fun MainActivity.bellsDialog() {
     }
     val normal = area(bellsText(data.bells.normal), "08:30–09:15\n09:25–10:10\n…")
     val short = area(bellsText(data.bells.short), "08:30–09:00\n09:10–09:40\n…")
-    val help = text("По строке на урок: «1-й урок» — первая строка. Обычные звонки исправляют время из дневника, " +
+    val help = text("По строке на урок: «1-й урок» в первой строке. Обычные звонки исправляют время из дневника, " +
         "если оно там неверное (можно оставить пустым). Сокращённые включаются кнопкой «сокращённый?» над расписанием дня.",
         13f, R.color.dim, null)
     AlertDialog.Builder(this)
@@ -513,15 +509,15 @@ internal fun MainActivity.termsDialog() {
         typeface = android.graphics.Typeface.MONOSPACE
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
     }
-    val help = text((if (data.terms.isEmpty()) "Сейчас стоят примерные даты — у твоей школы они могут отличаться на несколько дней. " else "") +
-        "Одна строка — одна четверть. Между четвертями — каникулы.", 13f, R.color.dim, null)
+    val help = text((if (data.terms.isEmpty()) "Сейчас стоят примерные даты, у твоей школы они могут отличаться на несколько дней. " else "") +
+        "Одна строка на четверть. Между четвертями каникулы.", 13f, R.color.dim, null)
     AlertDialog.Builder(this)
         .setTitle("Четверти и каникулы")
         .setView(form(help, area))
         .setPositiveButton("Сохранить") { _, _ ->
             safely("terms") {
                 val t = parseTermsText(area.text.toString(), today)
-                if (t.isEmpty()) toast("Не понял даты — пример: 01.09.2026 – 24.10.2026")
+                if (t.isEmpty()) toast("Не понял даты. Пример: 01.09.2026 - 24.10.2026")
                 else {
                     Repo.update(this) { it.copy(terms = t) }; gradeTerm = -1; render()
                 }
@@ -545,9 +541,9 @@ internal fun MainActivity.reliabilityDialog() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
-            addView(text(when (c.ok) { true -> "✓"; false -> "✗"; null -> "?" }, 18f,
-                when (c.ok) { true -> R.color.grade5; false -> R.color.grade2; null -> R.color.grade3 }, CONDENSED_BOLD),
-                LinearLayout.LayoutParams(dp(26), WRAP_CONTENT))
+            addView(text(when (c.ok) { true -> "в порядке"; false -> "надо"; null -> "проверь" }, 12f,
+                when (c.ok) { true -> R.color.dim; false -> R.color.grade2; null -> R.color.grade3 }, MEDIUM),
+                LinearLayout.LayoutParams(dp(68), WRAP_CONTENT))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(text(c.title, 15f, R.color.chalk, MEDIUM))
@@ -569,13 +565,18 @@ internal fun MainActivity.batteryBanner() {
     if (Reliability.batteryOk(this)) return
     val prefs = getSharedPreferences("ui", Context.MODE_PRIVATE)
     if (System.currentTimeMillis() < prefs.getLong("banner_hidden_until", 0)) return
-    list.addView(text("⚠  Телефон может «усыплять» Уроки — звонки и оценки будут опаздывать. Настроить ›", 13f, R.color.grade3, MEDIUM).apply {
-        setPadding(dp(14), dp(10), dp(14), dp(10))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(14).toFloat()
-            setColor((getColor(R.color.grade3) and 0x00FFFFFF) or 0x1A000000)
+    list.addView(TextView(this).apply {
+        textSize = 13f
+        text = SpannableStringBuilder("Телефон может усыплять Уроки, и звонки с оценками будут опаздывать. ").apply {
+            setSpan(ForegroundColorSpan(getColor(R.color.grade3)), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val from = length
+            append("Настроить")
+            setSpan(ForegroundColorSpan(getColor(R.color.chalk)), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.UnderlineSpan(), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        setPadding(dp(4), dp(10), dp(4), dp(12))
+        setBackgroundResource(R.drawable.row_bg)
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) }
         setOnClickListener { safely("reliability") { reliabilityDialog() } }
         setOnLongClickListener {
             prefs.edit().putLong("banner_hidden_until", System.currentTimeMillis() + 7 * 86_400_000L).apply()

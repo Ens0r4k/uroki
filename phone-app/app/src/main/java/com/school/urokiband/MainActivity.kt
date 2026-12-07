@@ -110,7 +110,7 @@ class MainActivity : Activity() {
         }
         handleIntent(intent)
         bandStatus.setOnClickListener {
-            bandStatus.text = "●  Браслет: подключение…"
+            bandStatus.text = "Браслет: подключение…"
             BandService.request(this, interactive = true)
         }
         schoolStatus.setOnClickListener {
@@ -312,7 +312,7 @@ class MainActivity : Activity() {
             Settings.preBell(this)) { Settings.setPreBell(this, it); AfterLesson.schedule(this) }
         toggle("Изменения в расписании", "«Завтра: отменён урок физики» сразу после обновления дневника",
             Settings.changeAlerts(this)) { Settings.setChangeAlerts(this, it) }
-        toggle("Вечером: что завтра", "в ${Settings.eveningAt(this).format(HHMM)}: уроки, несделанное ДЗ, контрольные. Время — в пункте ниже",
+        toggle("Вечером: что завтра", "в ${Settings.eveningAt(this).format(HHMM)}: уроки, несделанное ДЗ, контрольные. Время задаётся ниже",
             Settings.evening(this)) { Settings.setEvening(this, it); AfterLesson.schedule(this) }
         toggle("Сводка за неделю", "в воскресенье в 18:00: оценки, средний, что просело",
             Settings.weekly(this)) { Settings.setWeekly(this, it); AfterLesson.schedule(this) }
@@ -322,7 +322,7 @@ class MainActivity : Activity() {
             if (!it) Silence.set(this, false)
             AfterLesson.schedule(this)
         }
-        toggle("Фото с виджета — в конспект", "снимок доски на уроке сохраняется к этому предмету",
+        toggle("Фото с виджета в конспект", "снимок доски на уроке сохраняется к этому предмету",
             Settings.saveShots(this)) { Settings.setSaveShots(this, it) }
 
         box.addView(label("Ещё"))
@@ -343,8 +343,8 @@ class MainActivity : Activity() {
         }
         link("Звонки", "своё время уроков и сокращённый день") { bellsDialog() }
         link("Четверти и каникулы", "для средних по четвертям и «до каникул»") { termsDialog() }
-        link("Надёжная работа в фоне", "батарея, автозапуск — чтобы всё приходило вовремя") { reliabilityDialog() }
-        link("Сохранить резервную копию", "расписание, оценки, ДЗ, настройки и заметки — в файл") { exportBackup() }
+        link("Надёжная работа в фоне", "батарея и автозапуск, чтобы всё приходило вовремя") { reliabilityDialog() }
+        link("Сохранить резервную копию", "расписание, оценки, ДЗ, настройки и заметки в один файл") { exportBackup() }
         link("Восстановить из копии", "заменит данные в приложении данными из файла") { importBackup() }
 
         box.addView(label("Фон виджетов"))
@@ -361,7 +361,7 @@ class MainActivity : Activity() {
         fun paint() = chips.forEachIndexed { i, c ->
             val on = i == Settings.widgetBg(this)
             c.setBackgroundResource(if (on) R.drawable.chip_selected else R.drawable.chip)
-            c.setTextColor(getColor(if (on) R.color.on_accent else R.color.dim))
+            c.setTextColor(getColor(if (on) R.color.chalk else R.color.dim))
         }
         chips.forEachIndexed { i, c ->
             c.setOnClickListener { Settings.setWidgetBg(this, i); paint(); WidgetUpdater.updateAll(this) }
@@ -467,7 +467,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderHero(h: Hero, now: LocalDateTime) {
-        heroLabel.text = h.label.uppercase()
+        heroLabel.text = h.label.replaceFirstChar { it.uppercase() }
         if (h.target != null) {
             heroCd.visibility = View.VISIBLE
             heroBig.visibility = View.GONE
@@ -482,7 +482,7 @@ class MainActivity : Activity() {
         }
         heroProgress.visibility = if (h.progress != null) View.VISIBLE else View.GONE
         heroProgress.progress = ((h.progress ?: 0f) * 1000).toInt()
-        heroNextLabel.text = h.nextLabel.uppercase()
+        heroNextLabel.text = h.nextLabel.replaceFirstChar { it.uppercase() }
         heroNext.text = h.nextTitle
         heroNextSub.text = h.nextSub
     }
@@ -507,21 +507,20 @@ class MainActivity : Activity() {
                     append(if (count == 0) "–" else count.toString())
                     setSpan(android.text.style.RelativeSizeSpan(0.78f), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     setSpan(ForegroundColorSpan(
-                        if (selected) (getColor(R.color.on_accent) and 0x00FFFFFF) or 0x99000000.toInt()
-                        else getColor(R.color.faint)
+                        if (selected) getColor(R.color.accent) else getColor(R.color.faint)
                     ), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 setLineSpacing(0f, 0.9f)
                 textSize = 14f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 gravity = Gravity.CENTER
-                minWidth = dp(48)
-                setPadding(dp(12), dp(7), dp(12), dp(7))
+                minWidth = dp(40)
+                setPadding(dp(6), dp(6), dp(6), dp(8))
                 setOnClickListener { day = d; render() }
                 when {
                     d == day -> {
                         setBackgroundResource(R.drawable.chip_selected)
-                        setTextColor(getColor(R.color.on_accent))
+                        setTextColor(getColor(R.color.chalk))
                     }
                     else -> {
                         setBackgroundResource(R.drawable.chip)
@@ -529,7 +528,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            dayBar.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
+            dayBar.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
         }
 
         addButton.text = "Добавить урок · ${DAY_TITLES[day - 1]}"
@@ -571,7 +570,7 @@ class MainActivity : Activity() {
             if (l.note.isNotEmpty()) append("\n").append(l.note.replaceFirstChar { it.uppercase() })
             append("\n\n")
             if (hw.isEmpty()) append("Домашнего задания нет")
-            else hw.forEach { append(if (it.done) "✓ " else "ДЗ: ").append(it.text).append("\n") }
+            else hw.forEach { append(if (it.done) "Сделано: " else "ДЗ: ").append(it.text).append("\n") }
         }
         val photos = Notes.photos(this, l.subject).size
         AlertDialog.Builder(this).setTitle(l.subject).setMessage(msg.trim())
@@ -603,14 +602,14 @@ class MainActivity : Activity() {
         // the rail: a hairline running through all rows, with a dot per lesson
         row.addView(FrameLayout(this).apply {
             addView(View(context).apply { setBackgroundResource(R.drawable.line_v) },
-                FrameLayout.LayoutParams(dp(2), MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply {
+                FrameLayout.LayoutParams(dp(1), MATCH_PARENT, Gravity.CENTER_HORIZONTAL).apply {
                     topMargin = if (first) dp(18) else 0
                     bottomMargin = if (last) dp(40) else 0
                 })
             val (dot, size) = when (state) {
-                LessonState.NOW -> R.drawable.dot_now to 14
-                LessonState.FUTURE -> R.drawable.dot_next to 10
-                LessonState.PAST -> R.drawable.dot_past to 8
+                LessonState.NOW -> R.drawable.dot_now to 10
+                LessonState.FUTURE -> R.drawable.dot_next to 9
+                LessonState.PAST -> R.drawable.dot_past to 6
             }
             addView(View(context).apply { setBackgroundResource(dot) },
                 FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER_HORIZONTAL).apply {
@@ -621,11 +620,11 @@ class MainActivity : Activity() {
         row.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(if (state == LessonState.NOW) R.drawable.row_now else R.drawable.row_bg)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(12), dp(12), dp(8), dp(12))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(text(l.subject, 16f, R.color.chalk, MEDIUM).apply {
+                addView(text(l.subject, 17f, R.color.chalk, SERIF_BOLD).apply {
                     maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                     if (l.cancelled) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -650,7 +649,7 @@ class MainActivity : Activity() {
                     setPadding(0, dp(6), 0, 0)
                 })
             }
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = dp(8) })
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         return row
     }
 
@@ -658,7 +657,7 @@ class MainActivity : Activity() {
         dayBarScroll.visibility = View.GONE
         addButton.text = "Добавить оценку"
         if (data.grades.isEmpty()) {
-            list.addView(hint("Оценок пока нет", "Получил оценку — добавь её, браслет покажет"))
+            list.addView(hint("Оценок пока нет", "Получил оценку? Добавь её, браслет покажет"))
             return
         }
 
@@ -700,8 +699,8 @@ class MainActivity : Activity() {
                 list.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     setBackgroundResource(R.drawable.row_bg)
-                    setPadding(dp(16), dp(12), dp(16), dp(12))
-                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) }
+                    setPadding(dp(4), dp(10), dp(4), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
                     addView(text(subject, 15f, R.color.chalk, null), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                     addView(text("$n", 18f, R.color.grade3, CONDENSED_BOLD))
                 })
@@ -711,7 +710,7 @@ class MainActivity : Activity() {
         list.addView(header("Все оценки"))
         recent.take(RECENT_LIMIT).forEach { g -> list.addView(gradeRow(g)) }
         if (recent.size > RECENT_LIMIT) {
-            list.addView(text("и ещё ${recent.size - RECENT_LIMIT} — все они учтены в средних", 13f, R.color.faint, null).apply {
+            list.addView(text("и ещё ${recent.size - RECENT_LIMIT}, все они учтены в средних", 13f, R.color.faint, null).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(6), 0, dp(16))
             })
@@ -719,55 +718,41 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Newest marks as tinted cards: the digit is the hero, the card takes its colour.
-     * Today's marks get a highlighter dot. Tap a card to delete that mark.
+     * Newest marks written in a row, like the margin of a paper diary: day, the digit, the subject.
+     * Only a 3 or a 2 takes a colour. Today's and yesterday's day is in yellow chalk. Tap to delete.
      */
     private fun recentStrip(grades: List<Grade>): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, dp(8), 0)
+            setPadding(dp(4), 0, dp(8), 0)
         }
         val today = LocalDate.now()
-        grades.forEach { g ->
-            val color = getColor(gradeColorRes(g.value))
+        grades.forEachIndexed { i, g ->
             val date = runCatching { LocalDate.parse(g.date) }.getOrNull()
             val fresh = date != null && !date.isBefore(today.minusDays(1))
             row.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(12), dp(14))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf((color and 0x00FFFFFF) or 0x2E000000, (color and 0x00FFFFFF) or 0x0A000000),
-                ).apply {
-                    cornerRadius = dp(22).toFloat()
-                    setStroke(dp(1), (color and 0x00FFFFFF) or 0x40000000)
-                }
+                setPadding(0, dp(4), dp(4), dp(4))
                 setOnClickListener { deleteGrade(g) }
-
-                addView(TextView(context).apply {
-                    textSize = 12f
-                    text = SpannableStringBuilder().apply {
-                        if (fresh) append("●  ", ForegroundColorSpan(getColor(R.color.accent)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        append(relativeDay(date, today))
-                    }
-                    setTextColor(getColor(R.color.dim))
-                })
-                addView(text(g.value, 46f, R.color.chalk, CONDENSED_BOLD).apply {
-                    setTextColor(color)
+                addView(text(relativeDay(date, today), 12f, if (fresh) R.color.accent else R.color.faint, null))
+                addView(text(g.value, 44f, R.color.chalk, CONDENSED_BOLD).apply {
+                    setTextColor(getColor(gradeColorRes(g.value)))
                     includeFontPadding = false
-                    setPadding(0, dp(6), 0, dp(4))
+                    setPadding(0, dp(2), 0, dp(2))
                 })
-                addView(text(g.subject, 13f, R.color.chalk, MEDIUM).apply {
-                    maxLines = 2
+                addView(text(g.subject, 12f, R.color.dim, null).apply {
+                    maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
-            }, LinearLayout.LayoutParams(dp(108), dp(140)).apply { marginEnd = dp(8) })
+            }, LinearLayout.LayoutParams(dp(68), WRAP_CONTENT).apply { marginEnd = dp(if (i == grades.lastIndex) 0 else 10) })
         }
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             addView(row)
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
+            setBackgroundResource(R.drawable.row_bg)
+            setPadding(0, 0, 0, dp(10))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) }
         }
     }
 
@@ -790,20 +775,20 @@ class MainActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.card)
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+            setPadding(dp(4), dp(16), dp(4), dp(16))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) }
 
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.BOTTOM
-                addView(text(avg?.let { String.format(Locale.US, "%.2f", it) } ?: "—", 44f, R.color.chalk, CONDENSED_BOLD).apply {
+                addView(text(avg?.let { String.format(Locale.US, "%.2f", it) } ?: "нет", 44f, R.color.chalk, CONDENSED_BOLD).apply {
                     setTextColor(avgColor)
                     includeFontPadding = false
                 })
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), 0, 0, dp(4))
-                    addView(text("СРЕДНИЙ БАЛЛ", 11f, R.color.dim, MEDIUM).apply { letterSpacing = 0.1f })
+                    addView(text("средний балл", 15f, R.color.dim, SERIF))
                     addView(text(nums.size.let { "$it " + plural(it, "оценка", "оценки", "оценок") }, 13f, R.color.faint, null))
                 })
             })
@@ -813,13 +798,10 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 counts.filterValues { it > 0 }.forEach { (v, n) ->
                     addView(View(context).apply {
-                        background = GradientDrawable().apply {
-                            cornerRadius = dp(3).toFloat()
-                            setColor(getColor(gradeColorRes(v.toString())))
-                        }
-                    }, LinearLayout.LayoutParams(0, dp(6), n.toFloat()).apply { marginEnd = dp(3) })
+                        setBackgroundColor(getColor(gradeColorRes(v.toString())))
+                    }, LinearLayout.LayoutParams(0, dp(4), n.toFloat()).apply { marginEnd = dp(2) })
                 }
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(6)).apply { topMargin = dp(14) })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(4)).apply { topMargin = dp(14) })
 
             // legend: 5 × 21   4 × 15 ...
             addView(TextView(context).apply {
@@ -845,15 +827,15 @@ class MainActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.row_bg)
-            setPadding(dp(16), dp(12), dp(16), dp(14))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            setPadding(dp(4), dp(12), dp(4), dp(14))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
 
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(text(subject, 16f, R.color.chalk, MEDIUM))
+                    addView(text(subject, 17f, R.color.chalk, SERIF_BOLD))
                     // last grades as coloured digits: 5 4 5 3
                     addView(TextView(context).apply {
                         textSize = 14f
@@ -868,7 +850,7 @@ class MainActivity : Activity() {
                     })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(TextView(context).apply {
-                    text = avg?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+                    text = avg?.let { String.format(Locale.US, "%.2f", it) } ?: "нет"
                     textSize = 30f
                     typeface = CONDENSED_BOLD
                     setTextColor(color)
@@ -879,7 +861,7 @@ class MainActivity : Activity() {
                 max = 1000
                 progress = (((avg ?: 0.0) / 5.0) * 1000).toInt()
                 progressTintList = ColorStateList.valueOf(color)
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(4)).apply { topMargin = dp(10) })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)).apply { topMargin = dp(10) })
 
             // what it takes: 5 from 4.51, 4 from 3.51
             if (level != null) addView(TextView(context).apply {
@@ -898,7 +880,7 @@ class MainActivity : Activity() {
                         ForegroundColorSpan(getColor(R.color.grade3)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             })
-            if (goal != null) addView(text((if (goal.warn) "⚠ " else "◎ ") + goal.text, 13f,
+            if (goal != null) addView(text(goal.text, 13f,
                 if (goal.reached) R.color.grade5 else if (goal.warn) R.color.grade2 else R.color.accent, MEDIUM).apply {
                 setPadding(0, dp(6), 0, 0)
             })
@@ -911,25 +893,21 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundResource(R.drawable.row_bg)
-            setPadding(dp(10), dp(10), dp(16), dp(10))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) }
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             setOnClickListener { deleteGrade(g) }
 
             addView(TextView(context).apply {
                 text = g.value
-                textSize = 22f
+                textSize = 28f
                 typeface = CONDENSED_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(color)
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(12).toFloat()
-                    setColor((color and 0x00FFFFFF) or 0x24000000)
-                }
-            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            }, LinearLayout.LayoutParams(dp(36), WRAP_CONTENT))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), 0, 0, 0)
-                addView(text(g.subject, 16f, R.color.chalk, MEDIUM))
+                addView(text(g.subject, 16f, R.color.chalk, SERIF_BOLD))
                 addView(text(longDateShort(g.date), 13f, R.color.dim, null))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
@@ -945,16 +923,15 @@ class MainActivity : Activity() {
         if (face != null) typeface = face
     }
 
-    internal fun header(s: String) = text(s.uppercase(), 11f, R.color.dim, MEDIUM).apply {
-        letterSpacing = 0.1f
-        setPadding(dp(4), dp(14), dp(4), dp(10))
+    internal fun header(s: String) = text(s, 16f, R.color.dim, SERIF).apply {
+        setPadding(dp(4), dp(18), dp(4), dp(6))
     }
 
     internal fun hint(title: String, sub: String) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(48), dp(16), dp(16))
-        addView(text(title, 17f, R.color.chalk, MEDIUM).apply { gravity = Gravity.CENTER })
+        addView(text(title, 18f, R.color.chalk, SERIF_BOLD).apply { gravity = Gravity.CENTER })
         addView(text(sub, 14f, R.color.dim, null).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
     }
 
@@ -1048,7 +1025,7 @@ class MainActivity : Activity() {
         fun refresh() = chips.forEachIndexed { i, c ->
             val on = values[i] == value
             c.setBackgroundResource(if (on) R.drawable.chip_selected else R.drawable.chip)
-            c.setTextColor(getColor(if (on) R.color.on_accent else gradeColorRes(values[i])))
+            c.setTextColor(getColor(if (on) R.color.chalk else gradeColorRes(values[i])))
         }
         chips.forEachIndexed { i, c ->
             c.setOnClickListener { value = values[i]; refresh() }
@@ -1159,5 +1136,8 @@ class MainActivity : Activity() {
         internal val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
         internal val CONDENSED_BOLD: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         internal val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        /** Subject names and headings: a serif, like a hand-kept school diary. */
+        internal val SERIF_BOLD: Typeface = Typeface.create("serif", Typeface.BOLD)
+        internal val SERIF: Typeface = Typeface.create("serif", Typeface.NORMAL)
     }
 }

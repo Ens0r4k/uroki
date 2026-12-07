@@ -108,7 +108,7 @@ object WidgetUpdater {
         val v = RemoteViews(ctx.packageName, R.layout.widget_small)
         val m = widgetModel(data, st, now)
         v.setInt(R.id.s_root, "setBackgroundResource", background(ctx))
-        v.setTextViewText(R.id.s_label, m.label.uppercase())
+        v.setTextViewText(R.id.s_label, m.label.replaceFirstChar { it.uppercase() })
         v.setTextViewText(R.id.s_title, m.title)
         v.setTextViewText(R.id.s_sub, m.sub)
         if (m.target != null) {
@@ -138,10 +138,10 @@ object WidgetUpdater {
         v.setInt(R.id.w_root, "setBackgroundResource", background(ctx))
 
         // the diary is old: say so where the eye goes first
-        v.setTextViewText(R.id.w_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  ⟳ " + fresh.uppercase())
+        v.setTextViewText(R.id.w_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  " + fresh)
         v.setTextColor(R.id.w_date, ctx.getColor(if (fresh.isEmpty()) R.color.dim else R.color.grade3))
         v.setTextViewText(R.id.w_step, m.step)
-        v.setTextViewText(R.id.w_label, m.label.uppercase() + if (m.test) "  ·  КОНТРОЛЬНАЯ" else "")
+        v.setTextViewText(R.id.w_label, m.label.replaceFirstChar { it.uppercase() } + if (m.test) "  ·  контрольная" else "")
         v.setTextViewText(R.id.w_title, m.title)
         v.setTextViewText(R.id.w_sub, m.sub)
 
@@ -181,10 +181,10 @@ object WidgetUpdater {
         // right column: what's after (rest of today, or the next school day)
         val maxUp = ((heightDp - 150) / 17).coerceIn(2, 7)
         val more = m.upcoming.size - maxUp
-        v.setTextViewText(R.id.w_up_title, m.upcomingTitle.uppercase() + if (more > 0) "  ·  +$more" else "")
+        v.setTextViewText(R.id.w_up_title, m.upcomingTitle.replaceFirstChar { it.uppercase() } + if (more > 0) "  ·  ещё $more" else "")
         v.removeAllViews(R.id.w_up)
         if (m.upcoming.isEmpty()) {
-            v.addView(R.id.w_up, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "—", R.color.dim))
+            v.addView(R.id.w_up, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "уроков нет", R.color.dim))
         } else {
             m.upcoming.take(maxUp).forEach {
                 val test = m.focusDate != null && data.isTest(it.subject, m.focusDate)

@@ -124,7 +124,7 @@ object SessionLog {
                 }
                 "quiet-failed" -> out += "  ${fmt.format(t)} тихий вход не удался"
                 "expired" -> {
-                    val life = since?.let { " — прожил " + duration(t - it) } ?: ""
+                    val life = since?.let { ", прожил " + duration(t - it) } ?: ""
                     out += "  ${fmt.format(t)} вход устарел$life"
                     since = null
                 }

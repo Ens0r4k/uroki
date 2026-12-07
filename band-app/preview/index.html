@@ -54,20 +54,20 @@ function page0(v) {
     <text class="date">${esc(v.date)}</text>
     ${when(v.topMarks.length, `<div class="marks">${v.topMarks.map(m => `<div class="mk"><text class="mkv ${m.cls}">${m.value}</text><text class="mks">${esc(m.subject)}</text></div>`).join('')}</div>`)}
     <div class="glance">
-      <text class="label">${esc(v.hero.label.toUpperCase())}</text>
+      <text class="label">${esc(v.hero.label)}</text>
       <div class="bigrow"><text class="${v.hero.bigCls}">${esc(v.hero.big)}</text>${when(v.hero.unit, `<text class="unit">${v.hero.unit}</text>`)}</div>
       ${when(v.hero.progress >= 0, `<div class="track"><div class="fill" style="width:${Math.max(8, Math.round(176 * v.hero.progress))}px"></div></div>`)}
       ${when(v.hero.nowLine, `<text class="nowline">${esc(v.hero.nowLine)}</text>`)}
     </div>
     <div class="next">
-      <text class="nlabel">${esc(v.hero.nextLabel.toUpperCase())}</text>
+      <text class="nlabel">${esc(v.hero.nextLabel)}</text>
       <text class="ntitle">${esc(v.hero.nextTitle)}</text>
       <text class="nsub">${esc(v.hero.nextSub)}</text>
-      ${when(v.hero.test, '<text class="kr">КОНТРОЛЬНАЯ</text>')}
+      ${when(v.hero.test, '<text class="kr">контрольная</text>')}
       ${when(v.hero.hw, `<text class="hw">ДЗ: ${esc(v.hero.hw)}</text>`)}
       ${when(v.hero.dayLine, `<text class="dayline">${esc(v.hero.dayLine)}</text>`)}
     </div>
-    <div class="refresh"><text class="refresh-t">↻  Обновить дневник</text></div>
+    <div class="refresh"><text class="refresh-t">Обновить дневник</text></div>
     ${when(v.rows.length, `<text class="h">${esc(v.listTitle)}</text>`)}
     ${v.rows.map(r => `<div class="row"><text class="time ${r.tcls}">${r.start}</text><div class="dotbox"><div class="${r.dot}"></div></div>
       <div class="col"><text class="subj ${r.scls}">${esc(r.subject)}</text>${when(r.room, `<text class="room">каб. ${esc(r.room)}</text>`)}${when(r.note, `<text class="note">${esc(r.note)}</text>`)}${when(r.test, '<text class="krs">контрольная</text>')}</div></div>`).join('')}
@@ -87,15 +87,15 @@ function page2(v) {
   return `<div class="pg">
     ${when(v.hwTitle, `<text class="tline">${esc(v.hwTitle)}</text>`)}
     ${when(!v.hwRows.length, '<text class="empty">Домашних заданий нет</text>')}
-    ${v.hwRows.map(r => `<div class="hwi">${when(r.head, `<text class="h">${esc(r.head)}</text>`)}<div class="hwrow"><text class="hmark ${r.mcls}">${r.mark}</text>
+    ${v.hwRows.map(r => `<div class="hwi">${when(r.head, `<text class="h">${esc(r.head)}</text>`)}<div class="hwrow">
       <div class="col"><text class="hsubj ${r.tcls}">${esc(r.subject)}</text>${when(r.test, '<text class="krs">контрольная</text>')}<text class="htext ${r.tcls}">${esc(r.text)}</text></div></div></div>`).join('')}
   </div>`
 }
 function page3(v) {
   return `<div class="pg">
-    ${when(v.gradeRows.length, '<text class="h">НЕДАВНИЕ ОЦЕНКИ</text>')}
+    ${when(v.gradeRows.length, '<text class="h">Недавние оценки</text>')}
     ${v.gradeRows.map(p => `<div class="grow">${[p.a, p.b].filter(Boolean).map(g => `<div class="tile"><text class="gv ${g.cls}">${g.value}</text><text class="gs">${esc(g.subject)}</text></div>`).join('')}</div>`).join('')}
-    ${when(v.avgRows.length, '<text class="h">СРЕДНИЙ БАЛЛ</text>')}
+    ${when(v.avgRows.length, '<text class="h">Средний балл</text>')}
     ${v.avgRows.map(a => `<div class="arow"><text class="asubj">${esc(a.subject)}</text><text class="aval ${a.cls}">${a.value}</text></div>`).join('')}
   </div>`
 }
@@ -105,9 +105,9 @@ for (const [cap, t, p] of cases) {
   <div class="page"><scroll class="scroll">
     <div class="head"><div class="ptl"><text class="ptitle">${PAGES[p]}</text><div class="dots">${PAGES.map((x, i) => `<div class="${i === p ? 'don' : 'doff'}"></div>`).join('')}</div></div>
       <text class="clock">${esc(v.clock)}</text></div>
-    ${when(v.stale, `<text class="stale">⟳ дневник обновлён ${esc(v.stale)}</text>`)}
+    ${when(v.stale, `<text class="stale">дневник обновлён ${esc(v.stale)}</text>`)}
     ${[page0, page1, page2, page3][p](v)}
-    <div class="nextpage"><text class="nextpage-t">${PAGES[(p + 1) % 4]}  ›</text></div>
+    <div class="nextpage"><text class="nextpage-t">${PAGES[(p + 1) % 4]}</text></div>
     <text class="foot">${esc(v.foot)}</text>
     ${when(v.holiday, `<text class="foot">${esc(v.holiday)}</text>`)}
   </scroll></div>`

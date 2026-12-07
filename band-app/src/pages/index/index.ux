@@ -11,7 +11,7 @@
         </div>
         <text class="clock">{{clock}}</text>
       </div>
-      <text class="stale" if="{{stale}}">⟳ дневник обновлён {{stale}}</text>
+      <text class="stale" if="{{stale}}">дневник обновлён {{stale}}</text>
 
       <!-- 1. Сейчас -->
       <div class="pg" if="{{page === 0}}">
@@ -37,7 +37,7 @@
           <text class="nlabel">{{nextLabel}}</text>
           <text class="ntitle">{{hero.nextTitle}}</text>
           <text class="nsub">{{hero.nextSub}}</text>
-          <text class="kr" if="{{hero.test}}">КОНТРОЛЬНАЯ</text>
+          <text class="kr" if="{{hero.test}}">контрольная</text>
           <text class="hw" if="{{hero.hw}}">ДЗ: {{hero.hw}}</text>
           <text class="dayline" if="{{hero.dayLine}}">{{hero.dayLine}}</text>
         </div>
@@ -83,7 +83,6 @@
         <div class="hwi" for="{{hwRows}}">
           <text class="h" if="{{$item.head}}">{{$item.head}}</text>
           <div class="hwrow" onclick="tickHw($idx)">
-            <text class="hmark {{$item.mcls}}">{{$item.mark}}</text>
             <div class="col">
               <text class="hsubj {{$item.tcls}}">{{$item.subject}}</text>
               <text class="krs" if="{{$item.test}}">контрольная</text>
@@ -95,7 +94,7 @@
 
       <!-- 4. Оценки -->
       <div class="pg" if="{{page === 3}}">
-        <text class="h" if="{{gradeRows.length > 0}}">НЕДАВНИЕ ОЦЕНКИ</text>
+        <text class="h" if="{{gradeRows.length > 0}}">Недавние оценки</text>
         <text class="empty" if="{{gradeRows.length === 0}}">Оценок пока нет</text>
         <div class="grow" for="{{gradeRows}}">
           <div class="tile">
@@ -107,7 +106,7 @@
             <text class="gs">{{$item.b.subject}}</text>
           </div>
         </div>
-        <text class="h" if="{{avgRows.length > 0}}">СРЕДНИЙ БАЛЛ</text>
+        <text class="h" if="{{avgRows.length > 0}}">Средний балл</text>
         <div class="arow" for="{{avgRows}}">
           <text class="asubj">{{$item.subject}}</text>
           <text class="aval {{$item.cls}}">{{$item.value}}</text>
@@ -115,7 +114,7 @@
       </div>
 
       <div class="nextpage" onclick="nextPage">
-        <text class="nextpage-t">{{nextName}}  ›</text>
+        <text class="nextpage-t">{{nextName}}</text>
       </div>
       <text class="foot">{{foot}}</text>
       <text class="foot" if="{{holiday}}">{{holiday}}</text>
@@ -158,7 +157,7 @@ export default {
     dbg: '',
     hasData: false,
     topMarks: [],
-    refreshText: '↻  Обновить дневник',
+    refreshText: 'Обновить дневник',
     refreshCls: '',
     page: 0,
     pageName: 'Сейчас',
@@ -345,7 +344,7 @@ export default {
       clearTimeout(refreshTimer)
       refreshTimer = null
       const d = new Date()
-      this.setRefresh('✓  Обновлено в ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2), 'ok')
+      this.setRefresh('Обновлено в ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2), 'ok')
     }
     school = data
     storage.set({ key: KEY, value: JSON.stringify(data) })
@@ -355,7 +354,7 @@ export default {
       conn.send({
         data: { t: 'ack', u: data.u || 0 },
         success: () => {
-          link.ack = 'ответ ✓'
+          link.ack = 'ответ есть'
           this.showLink()
         },
         fail: d => {
@@ -413,8 +412,8 @@ export default {
     this.date = v.date
     this.clock = v.clock
     this.hero = v.hero
-    this.heroLabel = v.hero.label.toUpperCase()
-    this.nextLabel = v.hero.nextLabel.toUpperCase()
+    this.heroLabel = v.hero.label
+    this.nextLabel = v.hero.nextLabel
     this.barW = Math.max(8, Math.round(TRACK * Math.max(0, v.hero.progress)))
     // Lists are the expensive part to redraw: only touch them when they changed.
     this.stale = v.stale
@@ -444,9 +443,10 @@ export default {
 </script>
 
 <style>
-/* Night school board for the Mi Band 10 (212x520 AMOLED, 1.72"):
-   pure black (dark pixels cost no battery), warm chalk text, one highlighter accent (#d7f75b).
-   Type is sized for the wrist: nothing below 15px, secondary text 17-19px. */
+/* "Дневник мелом" on the Mi Band 10 (212x520 AMOLED): black (dark pixels cost no battery),
+   chalk text, one yellow-chalk accent for "now", ruled lines instead of boxes, square corners.
+   Marks are not a rainbow: 5 and 4 in chalk, only a 3 (ochre) and a 2 (red pen) stand out.
+   Type is sized for the wrist: nothing below 15px. */
 .page {
   width: 212px;
   height: 520px;
@@ -462,75 +462,80 @@ export default {
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 8px 8px 8px;
+  border-bottom-width: 1px;
+  border-color: #2c2d29;
 }
 .ptl {
   flex-direction: column;
 }
 .ptitle {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: bold;
-  color: #d7f75b;
+  color: #ece8dd;
 }
 .dots {
   flex-direction: row;
-  margin-top: 4px;
+  margin-top: 5px;
 }
 .don {
-  width: 14px;
-  height: 5px;
-  border-radius: 3px;
+  width: 16px;
+  height: 3px;
   margin-right: 4px;
-  background-color: #d7f75b;
+  background-color: #e3c55f;
 }
 .doff {
-  width: 5px;
-  height: 5px;
-  border-radius: 3px;
+  width: 8px;
+  height: 3px;
   margin-right: 4px;
-  background-color: #3a3c44;
+  background-color: #3a3a35;
 }
 .pg {
   flex-direction: column;
 }
 .date {
   font-size: 16px;
-  color: #8d8f98;
+  color: #8f8c82;
   padding: 8px 8px 0 8px;
 }
 .stale {
   font-size: 15px;
-  color: #ffc46b;
+  color: #d4924a;
   padding: 6px 8px 0 8px;
 }
 .kr {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: bold;
-  color: #ff7b6e;
+  color: #e25a45;
+  text-decoration: underline;
   margin-top: 6px;
 }
 .krs {
   font-size: 15px;
-  color: #ff7b6e;
+  color: #e25a45;
+  text-decoration: underline;
 }
 .tline {
   font-size: 17px;
-  color: #c9e86a;
-  padding: 0 8px 6px 8px;
+  color: #ece8dd;
+  font-weight: bold;
+  padding: 10px 8px 6px 8px;
 }
 .empty {
   font-size: 18px;
-  color: #8d8f98;
+  color: #8f8c82;
   text-align: center;
   margin-top: 40px;
 }
 .trow {
   flex-direction: row;
-  padding: 8px 8px;
+  padding: 9px 8px;
+  border-bottom-width: 1px;
+  border-color: #1f201d;
 }
 .thw {
   font-size: 16px;
-  color: #f1eee6;
+  color: #ece8dd;
   margin-top: 4px;
   lines: 3;
   text-overflow: ellipsis;
@@ -540,61 +545,50 @@ export default {
 }
 .hwrow {
   flex-direction: row;
-  margin: 3px 0;
-  padding: 10px 10px;
-  border-radius: 20px;
-  background-color: #121317;
-}
-.hmark {
-  width: 26px;
-  font-size: 20px;
-  font-weight: bold;
-}
-.hopen {
-  color: #d7f75b;
-}
-.hdone {
-  color: #7be39b;
+  padding: 10px 8px;
+  border-bottom-width: 1px;
+  border-color: #1f201d;
 }
 .hsubj {
   font-size: 18px;
   font-weight: bold;
-  color: #f1eee6;
+  color: #ece8dd;
   lines: 1;
   text-overflow: ellipsis;
 }
 .htext {
   font-size: 16px;
-  color: #b4b6bd;
+  color: #b3afa4;
   lines: 4;
   text-overflow: ellipsis;
 }
 .nextpage {
   margin-top: 18px;
   padding: 12px 10px;
-  border-radius: 22px;
-  background-color: #1b1d22;
+  border-top-width: 1px;
+  border-bottom-width: 1px;
+  border-color: #2c2d29;
   justify-content: center;
 }
 .nextpage-t {
   font-size: 17px;
-  color: #f1eee6;
+  color: #ece8dd;
   text-align: center;
 }
 .clock {
   font-size: 18px;
-  color: #f1eee6;
+  color: #ece8dd;
   font-weight: bold;
 }
 
 /* ---- glance (first screen) */
 .glance {
   flex-direction: column;
-  padding: 14px 8px 0 8px;
+  padding: 12px 8px 0 8px;
 }
 .label {
   font-size: 16px;
-  color: #d7f75b;
+  color: #e3c55f;
   font-weight: bold;
 }
 .bigrow {
@@ -605,41 +599,39 @@ export default {
   font-size: 96px;
   line-height: 102px;
   font-weight: bold;
-  color: #f1eee6;
+  color: #ece8dd;
 }
 .b2 {
   font-size: 64px;
   line-height: 86px;
   font-weight: bold;
-  color: #f1eee6;
+  color: #ece8dd;
 }
 .b3 {
   font-size: 60px;
   line-height: 82px;
   font-weight: bold;
-  color: #f1eee6;
+  color: #ece8dd;
 }
 .unit {
   font-size: 24px;
-  color: #8d8f98;
+  color: #8f8c82;
   margin-left: 6px;
   margin-bottom: 16px;
 }
 .track {
   width: 176px;
-  height: 10px;
-  border-radius: 5px;
-  background-color: #222329;
+  height: 4px;
+  background-color: #2c2d29;
   margin-top: 6px;
 }
 .fill {
-  height: 10px;
-  border-radius: 5px;
-  background-color: #d7f75b;
+  height: 4px;
+  background-color: #e3c55f;
 }
 .nowline {
   font-size: 18px;
-  color: #b4b6bd;
+  color: #b3afa4;
   margin-top: 10px;
   lines: 1;
   text-overflow: ellipsis;
@@ -648,65 +640,65 @@ export default {
 /* ---- next */
 .next {
   flex-direction: column;
-  margin-top: 16px;
-  padding: 14px 14px 16px 14px;
-  border-radius: 26px;
-  background-color: #121317;
+  margin-top: 14px;
+  padding: 12px 8px 14px 8px;
+  border-top-width: 1px;
+  border-bottom-width: 1px;
+  border-color: #2c2d29;
 }
 .nlabel {
   font-size: 15px;
-  color: #8d8f98;
-  font-weight: bold;
+  color: #8f8c82;
 }
 .ntitle {
   font-size: 28px;
   font-weight: bold;
-  color: #f1eee6;
+  color: #ece8dd;
   margin-top: 2px;
   lines: 2;
   text-overflow: ellipsis;
 }
 .nsub {
   font-size: 17px;
-  color: #8d8f98;
+  color: #8f8c82;
   margin-top: 2px;
   lines: 1;
   text-overflow: ellipsis;
 }
 .dayline {
   font-size: 17px;
-  color: #c9e86a;
+  color: #e3c55f;
   margin-top: 10px;
-  padding-top: 10px;
-  border-top-width: 1px;
-  border-color: #24252b;
 }
 .more {
   font-size: 22px;
-  color: #3e4047;
+  color: #3e3e39;
   text-align: center;
   margin-top: 8px;
 }
 
 /* ---- lists */
 .h {
-  font-size: 15px;
-  color: #8d8f98;
-  font-weight: bold;
+  font-size: 16px;
+  color: #8f8c82;
   margin-top: 22px;
-  margin-bottom: 4px;
-  padding-left: 8px;
+  margin-bottom: 2px;
+  padding: 0 8px 6px 8px;
+  border-bottom-width: 1px;
+  border-color: #2c2d29;
 }
 .row {
   flex-direction: row;
   align-items: center;
   padding: 8px 8px;
+  border-bottom-width: 1px;
+  border-color: #1f201d;
 }
 .time {
   width: 50px;
   flex-shrink: 0;
   font-size: 19px;
-  color: #8d8f98;
+  color: #8f8c82;
 }
 .dotbox {
   width: 16px;
@@ -716,23 +708,20 @@ export default {
   align-items: center;
 }
 .dnow {
-  width: 12px;
-  height: 12px;
-  border-radius: 6px;
-  background-color: #d7f75b;
-}
-.dnext {
   width: 10px;
   height: 10px;
-  border-radius: 5px;
+  background-color: #e3c55f;
+}
+.dnext {
+  width: 9px;
+  height: 9px;
   border-width: 2px;
-  border-color: #f1eee6;
+  border-color: #ece8dd;
 }
 .dpast {
   width: 6px;
   height: 6px;
-  border-radius: 3px;
-  background-color: #3a3c44;
+  background-color: #3a3a35;
 }
 .col {
   flex-direction: column;
@@ -741,34 +730,34 @@ export default {
 }
 .subj {
   font-size: 20px;
-  color: #f1eee6;
+  color: #ece8dd;
   lines: 2;
   text-overflow: ellipsis;
 }
 .room {
   font-size: 16px;
-  color: #6b6e77;
+  color: #6c6a62;
 }
 .past {
-  color: #4e5058;
+  color: #57554e;
 }
 .cx {
-  color: #4e5058;
+  color: #57554e;
   text-decoration: line-through;
 }
 .note {
   font-size: 15px;
-  color: #ffc46b;
+  color: #d4924a;
 }
 .hw {
   font-size: 16px;
-  color: #f1eee6;
+  color: #ece8dd;
   margin-top: 8px;
   lines: 3;
   text-overflow: ellipsis;
 }
 .now {
-  color: #d7f75b;
+  color: #e3c55f;
 }
 
 .arow {
@@ -776,11 +765,13 @@ export default {
   justify-content: space-between;
   align-items: center;
   padding: 8px 8px;
+  border-bottom-width: 1px;
+  border-color: #1f201d;
 }
 .asubj {
   flex: 1;
   font-size: 19px;
-  color: #f1eee6;
+  color: #ece8dd;
   lines: 1;
   text-overflow: ellipsis;
 }
@@ -790,105 +781,98 @@ export default {
   margin-left: 8px;
 }
 
+/* recent marks: written one under another, digit first, on ruled lines */
 .grow {
-  flex-direction: row;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  padding: 0 2px;
+  flex-direction: column;
 }
 .tile {
-  width: 92px;
-  height: 78px;
-  flex-direction: column;
-  justify-content: center;
-  padding-left: 14px;
-  border-radius: 20px;
-  background-color: #121317;
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 8px;
+  border-bottom-width: 1px;
+  border-color: #1f201d;
 }
 .gv {
-  font-size: 34px;
+  width: 34px;
+  font-size: 30px;
   font-weight: bold;
 }
 .gs {
-  font-size: 16px;
-  color: #8d8f98;
+  flex: 1;
+  font-size: 18px;
+  color: #b3afa4;
   lines: 1;
   text-overflow: ellipsis;
 }
 .g5 {
-  color: #7be39b;
+  color: #ece8dd;
 }
 .g4 {
-  color: #86b8ff;
+  color: #aba79b;
 }
 .g3 {
-  color: #ffc46b;
+  color: #d4924a;
 }
 .g2 {
-  color: #ff7b6e;
+  color: #e25a45;
 }
 .gx {
-  color: #a6abba;
+  color: #8f8c82;
 }
-/* ---- newest marks strip (top) */
+/* ---- newest marks strip (top): bare digits, no boxes */
 .marks {
   flex-direction: row;
   justify-content: space-between;
-  padding: 10px 4px 2px 4px;
+  padding: 10px 8px 6px 8px;
+  border-bottom-width: 1px;
+  border-color: #2c2d29;
 }
 .mk {
   width: 40px;
-  height: 48px;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  background-color: #121317;
+  align-items: flex-start;
 }
 .mkv {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: bold;
-  line-height: 26px;
+  line-height: 28px;
 }
 .mks {
   font-size: 13px;
-  color: #8d8f98;
+  color: #8f8c82;
 }
 
-/* ---- refresh the diary */
+/* ---- refresh the diary: an underlined word, not a pill */
 .refresh {
-  margin-top: 10px;
-  padding: 12px 10px;
-  border-radius: 22px;
-  border-width: 1px;
-  border-color: #2a2c33;
-  justify-content: center;
+  margin-top: 4px;
+  padding: 10px 8px;
+  justify-content: flex-start;
 }
 .refresh-t {
   font-size: 16px;
-  color: #b4b6bd;
-  text-align: center;
+  color: #b3afa4;
+  text-decoration: underline;
   lines: 2;
 }
 .busy {
-  color: #d7f75b;
+  color: #e3c55f;
 }
 .ok {
-  color: #7be39b;
+  color: #ece8dd;
 }
 .err {
-  color: #ff7b6e;
+  color: #e25a45;
 }
 
 .dbg {
   font-size: 15px;
-  color: #5a5d66;
+  color: #5a5852;
   margin-top: 10px;
   text-align: center;
 }
 .foot {
   font-size: 15px;
-  color: #4e5058;
+  color: #57554e;
   margin-top: 18px;
   text-align: center;
 }

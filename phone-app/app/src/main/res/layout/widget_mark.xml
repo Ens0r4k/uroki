@@ -10,9 +10,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/grade_chip"
-        android:gravity="center"
+        android:gravity="start"
         android:orientation="vertical"
-        android:paddingVertical="3dp">
+        android:paddingVertical="1dp">
 
         <TextView
             android:id="@+id/m_value"
@@ -20,7 +20,7 @@
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-condensed"
             android:includeFontPadding="false"
-            android:textSize="17sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView

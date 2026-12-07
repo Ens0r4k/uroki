@@ -13,18 +13,18 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:fontFamily="sans-serif-medium"
-        android:letterSpacing="0.1"
         android:maxLines="1"
-        android:text="СЕЙЧАС"
+        android:text="Сейчас"
         android:textColor="@color/accent"
-        android:textSize="10sp" />
+        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/s_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="serif"
+        android:textStyle="bold"
         android:includeFontPadding="false"
         android:maxLines="2"
         android:paddingTop="3dp"
@@ -59,7 +59,7 @@
             android:fontFamily="sans-serif-condensed"
             android:includeFontPadding="false"
             android:textColor="@color/chalk"
-            android:textSize="30sp"
+            android:textSize="36sp"
             android:textStyle="bold" />
 
         <TextView
@@ -89,7 +89,7 @@
         android:id="@+id/s_progress"
         style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
+        android:layout_height="3dp"
         android:layout_marginTop="6dp"
         android:max="1000"
         android:progressDrawable="@drawable/rail_now" />

@@ -334,7 +334,7 @@ export function buildView(data, now) {
     const all = lessonsAll(data, d)
     const live = all.filter(l => l.note !== CANCELLED)
     if (!live.length) continue
-    tomorrow.title = (i === 1 ? 'Завтра' : DAY_TITLE[dayOfWeek(d) - 1] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]).toUpperCase()
+    tomorrow.title = i === 1 ? 'Завтра' : DAY_TITLE[dayOfWeek(d) - 1] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]
     tomorrow.line = live.length + ' ' + plural(live.length, 'урок', 'урока', 'уроков') + ' · ' + live[0].start + '–' + lastEnd(live)
     tomorrow.rows = all.map(l => {
       const cx = l.note === CANCELLED
@@ -356,12 +356,12 @@ export function buildView(data, now) {
   const hwRows = hwAll.map((h, i) => {
     const d = parseIso(h[2])
     const di = daysBetween(now, d)
-    const head = h[2] === prevDue ? '' : (di === 0 ? 'СЕГОДНЯ' : di === 1 ? 'ЗАВТРА' : DAY_TITLE[dayOfWeek(d) - 1].toUpperCase() + ', ' + d.getDate())
+    const head = h[2] === prevDue ? '' : (di === 0 ? 'Сегодня' : di === 1 ? 'Завтра' : DAY_TITLE[dayOfWeek(d) - 1] + ', ' + d.getDate())
     prevDue = h[2]
     const done = isDone(h)
     return {
       i: String(i), head, s: h[0], d: h[2], x: h[1], subject: h[0], text: h[1], done,
-      mark: done ? '✓' : '○', mcls: done ? 'hdone' : 'hopen', tcls: done ? 'past' : '',
+      done, tcls: done ? 'cx' : '', // done = crossed out, like in a paper diary
       test: isTest(data, h[0], d),
     }
   })
@@ -411,7 +411,7 @@ export function buildView(data, now) {
     date: DAY_TITLE[dayOfWeek(now) - 1] + ', ' + now.getDate() + ' ' + MONTHS[now.getMonth()],
     clock: pad(now.getHours()) + ':' + pad(now.getMinutes()),
     hero,
-    listTitle: listTitle.toUpperCase(),
+    listTitle,
     rows,
     gradeRows,
     avgRows,

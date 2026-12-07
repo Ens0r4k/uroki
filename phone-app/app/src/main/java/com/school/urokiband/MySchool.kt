@@ -399,7 +399,7 @@ object SchoolStatus {
             State.NONE -> "Моя школа: подключено, нажми чтобы обновить"
             State.SYNCING -> "Моя школа: обновляю…"
             State.OK -> if (p?.getOrNull(2) == "L=0")
-                "Моя школа: оценки обновлены $time, но расписание не пришло. Зажми строку → «Отчёт»"
+                "Моя школа: оценки обновлены $time, но расписание не пришло. Зажми строку и выбери «Отчёт»"
             else "Моя школа: обновлено $time · нажми чтобы обновить"
             State.AUTH -> "Моя школа: вход устарел, нажми чтобы войти снова"
             State.ERROR -> "Моя школа: ошибка ($time): ${p?.getOrNull(2).orEmpty()}"
@@ -447,7 +447,7 @@ object SchoolSync {
                 // say it once (on the phone, where the login happens, and on the watch)
                 SchoolStatus.markAuthNotice(ctx)
                 val title = "Войди в «Мою школу» снова"
-                val text = "Вход на Госуслугах устарел — дневник не обновляется"
+                val text = "Вход на Госуслугах устарел, дневник не обновляется"
                 PhoneNotify.show(ctx, title, text, channel = PhoneNotify.CHANNEL_SCHOOL, login = true)
                 Notices.add(ctx, title, text)
             }
