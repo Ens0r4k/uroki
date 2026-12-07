@@ -87,10 +87,21 @@ class ScreenshotTest {
             host.addView(v)
             shoot(host, name, (360 * dens).toInt(), (hdp * dens).toInt())
         }
-        val sv = WidgetUpdater.buildSmall(ctx, data, computeStatus(data, now), now)
-        val sh = FrameLayout(ctx)
-        sh.addView(sv.apply(ctx, sh))
-        shoot(sh, "widget_2x2", (170 * dens).toInt(), (170 * dens).toInt())
+        // the same widget in the evening: today's lessons are over, it shows the next school day
+        val lastEnd = data.lessonsFor(now.toLocalDate()).maxOfOrNull { it.endTime }
+        if (lastEnd != null) {
+            val eve = now.toLocalDate().atTime(lastEnd).plusMinutes(20)
+            val rv = WidgetUpdater.buildViews(ctx, data, computeStatus(data, eve), eve, 185)
+            val host = FrameLayout(ctx)
+            host.addView(rv.apply(ctx, host))
+            shoot(host, "widget_4x2_evening", (360 * dens).toInt(), (185 * dens).toInt())
+        }
+        for ((name, hdp) in listOf("widget_2x2" to 170, "widget_2x3" to 260, "widget_2x4" to 360)) {
+            val sv = WidgetUpdater.buildSmall(ctx, data, computeStatus(data, now), now, hdp)
+            val sh = FrameLayout(ctx)
+            sh.addView(sv.apply(ctx, sh))
+            shoot(sh, name, (170 * dens).toInt(), (hdp * dens).toInt())
+        }
         val hv = HomeworkWidget.build(ctx, data, now.toLocalDate(), 185)
         val hh = FrameLayout(ctx)
         hh.addView(hv.apply(ctx, hh))

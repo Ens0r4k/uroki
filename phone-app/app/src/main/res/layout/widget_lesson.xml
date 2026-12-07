@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  "Day ribbon" widget, v3 (1.7.1: fewer things on it).
-  left: the lesson in focus + countdown | right: the next lessons
-  bottom: one ribbon segment per lesson today.
+  Big widget, v4 (1.8.0: "лёгкий"). One column read top to bottom, one calm type scale:
+  date · when home | lesson in focus + countdown | thin progress | the next lessons as a
+  timetable (time, subject, room) | a hairline | latest marks + homework for the next day.
+  Nothing bold and big except the countdown digits, which are light.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root"
@@ -11,8 +12,8 @@
     android:background="@drawable/widget_glow"
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
-    android:paddingTop="13dp"
-    android:paddingBottom="12dp">
+    android:paddingTop="12dp"
+    android:paddingBottom="11dp">
 
     <!-- header: taps here open the app (the rest of the widget opens Gemini) -->
     <LinearLayout
@@ -27,38 +28,45 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
+            android:ellipsize="end"
             android:maxLines="1"
-            android:text="чт, 3 декабря"
+            android:text="пн, 7 декабря"
             android:textColor="@color/dim"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
-        </LinearLayout>
+        <TextView
+            android:id="@+id/w_next"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="домой в 14:50"
+            android:textColor="@color/dim"
+            android:textSize="11sp" />
+    </LinearLayout>
 
+    <!-- the lesson in focus and the countdown, on one line -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="7dp"
+        android:gravity="bottom"
         android:orientation="horizontal">
 
-        <!-- left: focus -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1.05"
-            android:gravity="center_vertical"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/w_label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Сейчас"
                 android:textColor="@color/accent"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/w_title"
@@ -68,11 +76,10 @@
                 android:fontFamily="serif"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingTop="2dp"
+                android:paddingTop="1dp"
                 android:text="Физика"
                 android:textColor="@color/chalk"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:textSize="21sp" />
 
             <TextView
                 android:id="@+id/w_sub"
@@ -83,126 +90,103 @@
                 android:paddingTop="2dp"
                 android:text="каб. 214 · до 10:10"
                 android:textColor="@color/dim"
-                android:textSize="12sp" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="bottom"
-                android:orientation="horizontal">
-
-                <Chronometer
-                    android:id="@+id/w_cd"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:includeFontPadding="false"
-                    android:textColor="@color/chalk"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/w_cd_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="Всё"
-                    android:textColor="@color/chalk"
-                    android:textSize="28sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/w_cd_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:paddingBottom="3dp"
-                    android:maxLines="1"
-                    android:text="до звонка"
-                    android:textColor="@color/dim"
-                    android:textSize="11sp" />
-            </LinearLayout>
+                android:textSize="11sp" />
         </LinearLayout>
 
-        <FrameLayout
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:layout_marginHorizontal="12dp"
-            android:background="@color/rule" />
-
-        <!-- right: what's after + latest marks -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
+            android:id="@+id/w_cd_box"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:gravity="end"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/w_up_title"
+            <Chronometer
+                android:id="@+id/w_cd"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="serif"
-                android:maxLines="1"
-                android:text="Дальше"
-                android:textColor="@color/dim"
-                android:textSize="12sp" />
+                android:fontFamily="sans-serif-light"
+                android:includeFontPadding="false"
+                android:textColor="@color/chalk"
+                android:textSize="30sp" />
 
-            <!-- rows added from code (widget_next_row.xml) -->
-            <LinearLayout
-                android:id="@+id/w_up"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:paddingTop="2dp" />
-
-            <!-- latest marks: bare digits, set from code -->
             <TextView
-                android:id="@+id/w_marks"
-                android:layout_width="match_parent"
+                android:id="@+id/w_cd_text"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-condensed"
+                android:fontFamily="sans-serif-light"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="5  4  3  4"
+                android:text="Всё"
                 android:textColor="@color/chalk"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:textSize="26sp"
+                android:visibility="gone" />
 
+            <TextView
+                android:id="@+id/w_cd_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:paddingTop="2dp"
+                android:text="до звонка"
+                android:textColor="@color/dim"
+                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- the day ribbon: segments are added from code (widget_seg_now/done.xml) -->
-    <LinearLayout
-        android:id="@+id/w_rail"
+    <!-- one thin line: how far into the current lesson -->
+    <ProgressBar
+        android:id="@+id/w_progress"
+        style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="-1.5dp"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal" />
+        android:layout_height="2dp"
+        android:layout_marginTop="7dp"
+        android:max="1000"
+        android:progressDrawable="@drawable/rail_now" />
 
+    <!-- the next lessons: rows added from code (widget_next_row.xml) -->
     <LinearLayout
-        android:id="@+id/w_rail_labels"
+        android:id="@+id/w_up"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:orientation="vertical" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/rule" />
+
+    <!-- bottom: latest marks (bare digits, only a 3 or a 2 in colour) | homework for the next day -->
+    <LinearLayout
+        android:id="@+id/w_bottom"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/w_next"
+            android:id="@+id/w_marks"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="домой в 14:50"
+            android:text="оценки  5 4 3 4"
             android:textColor="@color/dim"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
 
-        </LinearLayout>
+        <TextView
+            android:id="@+id/w_hw"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:maxLines="1"
+            android:text="ДЗ на завтра: 3"
+            android:textColor="@color/dim"
+            android:textSize="11sp" />
+    </LinearLayout>
 </LinearLayout>

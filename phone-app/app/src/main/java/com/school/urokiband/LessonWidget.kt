@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -52,6 +53,16 @@ fun gradeColorRes(v: String) = when (v) {
     else -> R.color.dim
 }
 
+/** "ДЗ на завтра: 3" / "ДЗ в пн: 2" / "ДЗ на завтра сделано" for the next day after [today] with homework; "" if none. Pure. */
+fun widgetHomeworkLine(data: SchoolData, today: LocalDate): String {
+    val first = data.homework.filter { it.due > today.toString() }.minByOrNull { it.due } ?: return ""
+    val day = data.homework.filter { it.due == first.due }
+    val label = runCatching { dayLabel(LocalDate.parse(first.due), today) }.getOrDefault(first.due)
+        .let { if (it == "завтра") "на завтра" else it }
+    val open = day.count { !it.done }
+    return if (open == 0) "ДЗ $label сделано" else "ДЗ $label: $open"
+}
+
 /** Chronometer base (elapsedRealtime clock) for a countdown that reaches 0:00 at [target]. */
 fun countdownBase(target: LocalDateTime, now: LocalDateTime = LocalDateTime.now()): Long {
     val ms = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() -
@@ -59,9 +70,11 @@ fun countdownBase(target: LocalDateTime, now: LocalDateTime = LocalDateTime.now(
     return SystemClock.elapsedRealtime() + ms
 }
 
-/** 2x2: the lesson in focus + countdown. Shares the update/alarm logic with [LessonWidget]. */
+/** 2x2: the lesson in focus + countdown; taller: plus the next lessons, marks and homework. Shares the update/alarm logic with [LessonWidget]. */
 class LessonWidgetSmall : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: Bundle) =
+        WidgetUpdater.updateAll(ctx) // stretched to 2x3 / 2x4: show the lessons, marks and homework
     override fun onDisabled(ctx: Context) = WidgetUpdater.updateAll(ctx)
 }
 
@@ -81,7 +94,10 @@ object WidgetUpdater {
             val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
             mgr.updateAppWidget(id, buildViews(ctx, data, st, now, if (h > 0) h else 180, fresh))
         }
-        if (small.isNotEmpty()) mgr.updateAppWidget(small, buildSmall(ctx, data, st, now))
+        for (id in small) {
+            val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            mgr.updateAppWidget(id, buildSmall(ctx, data, st, now, if (h > 0) h else 110, fresh))
+        }
         for (id in hw) {
             val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
             mgr.updateAppWidget(id, HomeworkWidget.build(ctx, data, now.toLocalDate(), if (h > 0) h else 180))
@@ -104,7 +120,10 @@ object WidgetUpdater {
         else -> R.drawable.widget_glow
     }
 
-    fun buildSmall(ctx: Context, data: SchoolData, st: DayStatus, now: LocalDateTime): RemoteViews {
+    /** From this height (dp) the narrow widget shows the date, the next lessons, marks and homework. */
+    const val SMALL_TALL_DP = 230
+
+    fun buildSmall(ctx: Context, data: SchoolData, st: DayStatus, now: LocalDateTime, heightDp: Int = 110, fresh: String = ""): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_small)
         val m = widgetModel(data, st, now)
         v.setInt(R.id.s_root, "setBackgroundResource", background(ctx))
@@ -125,6 +144,26 @@ object WidgetUpdater {
         val p = m.rail.getOrNull(m.railNow)
         v.setViewVisibility(R.id.s_progress, if (p != null) View.VISIBLE else View.GONE)
         if (p != null) v.setProgressBar(R.id.s_progress, 1000, (p * 1000).toInt(), false)
+
+        val tall = heightDp >= SMALL_TALL_DP
+        // 2x3 has no room for the date; 2x4 and up show it
+        val withDate = heightDp >= 300
+        v.setViewVisibility(R.id.s_date, if (tall && withDate) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.s_more, if (tall) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.s_space, if (tall) View.GONE else View.VISIBLE)
+        if (tall) {
+            v.setTextViewText(R.id.s_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  " + fresh)
+            v.setTextColor(R.id.s_date, ctx.getColor(if (fresh.isEmpty()) R.color.dim else R.color.grade3))
+            v.setViewVisibility(R.id.s_progress, if (p != null) View.VISIBLE else View.INVISIBLE)
+            // measured on renders: ~222 dp of fixed parts (+22 with the date, +24 if the title wraps), 21 dp a row
+            val fixed = 222 + (if (withDate) 22 else 0) + (if (m.title.length > 11) 24 else 0)
+            upcomingRows(ctx, v, R.id.s_up, data, m, ((heightDp - fixed) / 21).coerceIn(1, 8))
+            v.setTextViewText(R.id.s_marks, marksText(ctx, data, 5))
+            val hw = widgetHomeworkLine(data, now.toLocalDate())
+            v.setViewVisibility(R.id.s_hw, if (hw.isEmpty()) View.GONE else View.VISIBLE)
+            v.setTextViewText(R.id.s_hw, hw)
+            v.setTextViewText(R.id.s_next, m.nextLine)
+        }
         v.setOnClickPendingIntent(R.id.s_root, PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -144,7 +183,9 @@ object WidgetUpdater {
         v.setTextViewText(R.id.w_title, m.title)
         v.setTextViewText(R.id.w_sub, m.sub)
 
-        // countdown (ticks by itself) or a word ("Всё", "Отдых")
+        // countdown (ticks by itself); after school there is nothing to count down, so the
+        // corner stays empty instead of saying "Всё на сегодня" and the lesson name gets the room
+        v.setViewVisibility(R.id.w_cd_box, if (m.target != null) View.VISIBLE else View.GONE)
         if (m.target != null) {
             v.setViewVisibility(R.id.w_cd, View.VISIBLE)
             v.setViewVisibility(R.id.w_cd_text, View.GONE)
@@ -157,44 +198,21 @@ object WidgetUpdater {
         }
         v.setTextViewText(R.id.w_cd_label, m.cdLabel)
 
-        // the day ribbon: one segment per lesson; done = chalk, the current one fills in accent
-        v.removeAllViews(R.id.w_rail)
-        val hasRail = m.rail.isNotEmpty()
-        v.setViewVisibility(R.id.w_rail, if (hasRail) View.VISIBLE else View.GONE)
-        m.rail.forEachIndexed { i, fill ->
-            val seg = RemoteViews(ctx.packageName, if (i == m.railNow || fill < 1f) R.layout.widget_seg_now else R.layout.widget_seg_done)
-            seg.setProgressBar(R.id.seg, 1000, (fill * 1000).toInt(), false)
-            v.addView(R.id.w_rail, seg)
-        }
-        // under the ribbon: only when the day ends (homework lives in its own widget)
+        // one thin line under the lesson: how far into it we are (only during a lesson)
+        val p = m.rail.getOrNull(m.railNow)
+        v.setViewVisibility(R.id.w_progress, if (p != null) View.VISIBLE else View.INVISIBLE)
+        if (p != null) v.setProgressBar(R.id.w_progress, 1000, (p * 1000).toInt(), false)
+        // header, right: "домой в 14:50" / "6 уроков · до 14:50"
         v.setTextViewText(R.id.w_next, m.nextLine)
 
-        // right column: what's after (rest of today, or the next school day)
-        val maxUp = ((heightDp - 150) / 17).coerceIn(2, 4)
-        val more = m.upcoming.size - maxUp
-        v.setTextViewText(R.id.w_up_title, m.upcomingTitle.replaceFirstChar { it.uppercase() } + if (more > 0) "  ·  ещё $more" else "")
-        v.removeAllViews(R.id.w_up)
-        if (m.upcoming.isEmpty()) {
-            v.addView(R.id.w_up, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "уроков нет", R.color.dim))
-        } else {
-            m.upcoming.take(maxUp).forEach {
-                val test = m.focusDate != null && data.isTest(it.subject, m.focusDate)
-                v.addView(R.id.w_up, upRow(ctx, it.start, it.subject + if (test) " · КР" else "", if (test) R.color.grade2 else R.color.chalk))
-            }
-        }
+        // the next lessons as a timetable: time, subject, room
+        upcomingRows(ctx, v, R.id.w_up, data, m, ((heightDp - 135) / 20).coerceIn(1, 5))
 
-        // latest marks, minimal: bare digits in one line, only a 3 or a 2 in colour
-        val marks = data.grades.sortedByDescending { it.date }.take(6)
-        v.setViewVisibility(R.id.w_marks, if (marks.isEmpty()) View.GONE else View.VISIBLE)
-        v.setTextViewText(R.id.w_marks, android.text.SpannableStringBuilder().apply {
-            marks.forEachIndexed { i, g ->
-                if (i > 0) append("  ")
-                val from = length
-                append(g.value)
-                setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(gradeColorRes(g.value))), from, length,
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        })
+        // bottom: latest marks as bare digits (only a 3 or a 2 in colour) | homework for the next day
+        v.setTextViewText(R.id.w_marks, marksText(ctx, data, 6))
+        val hw = widgetHomeworkLine(data, now.toLocalDate())
+        v.setViewVisibility(R.id.w_hw, if (hw.isEmpty()) View.GONE else View.VISIBLE)
+        v.setTextViewText(R.id.w_hw, hw)
 
         // Tap anywhere -> Gemini (camera if available); tap the header -> this app.
         val gemini = PendingIntent.getActivity(
@@ -210,11 +228,46 @@ object WidgetUpdater {
         return v
     }
 
-    private fun upRow(ctx: Context, time: String, subject: String, color: Int) =
+    /** Lessons after the one in focus, as rows of [container]; the last row says "ещё N" if they don't all fit. */
+    private fun upcomingRows(ctx: Context, v: RemoteViews, container: Int, data: SchoolData, m: WidgetModel, maxUp: Int) {
+        v.removeAllViews(container)
+        if (m.upcoming.isEmpty()) {
+            v.addView(container, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "уроков нет", "", R.color.dim))
+            return
+        }
+        val shown = m.upcoming.take(maxUp)
+        val more = m.upcoming.size - shown.size
+        shown.forEachIndexed { i, l ->
+            val test = m.focusDate != null && data.isTest(l.subject, m.focusDate)
+            val subj = l.subject + (if (test) ", контрольная" else "")
+            val room = if (i == shown.lastIndex && more > 0) "ещё $more" else l.room
+            v.addView(container, upRow(ctx, l.start, subj, room, if (test) R.color.grade2 else R.color.chalk))
+        }
+    }
+
+    /** "оценки  5 4 3 …": the latest [n] marks as digits, only a 3 or a 2 in colour. */
+    private fun marksText(ctx: Context, data: SchoolData, n: Int): CharSequence {
+        val marks = data.grades.sortedByDescending { it.date }.take(n)
+        if (marks.isEmpty()) return "оценок пока нет"
+        return android.text.SpannableStringBuilder("оценки ").apply {
+            marks.forEach { g ->
+                append("  ")
+                val from = length
+                append(g.value)
+                val f = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(gradeColorRes(g.value))), from, length, f)
+                setSpan(android.text.style.AbsoluteSizeSpan(15, true), from, length, f)
+                setSpan(android.text.style.TypefaceSpan("sans-serif-medium"), from, length, f)
+            }
+        }
+    }
+
+    private fun upRow(ctx: Context, time: String, subject: String, room: String, color: Int) =
         RemoteViews(ctx.packageName, R.layout.widget_next_row).apply {
             setTextViewText(R.id.n_time, time)
             setTextViewText(R.id.n_subj, subject)
             setTextColor(R.id.n_subj, ctx.getColor(color))
+            setTextViewText(R.id.n_room, room)
         }
 
     /**

@@ -1,22 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2x2: just the lesson in focus and the countdown -->
+<!--
+  Narrow widget. At 2x2: the lesson in focus and the countdown.
+  Stretched taller (2x3, 2x4): the date on top, then the next lessons as a timetable,
+  a hairline, the latest marks, homework for the next day and when school ends.
+  The extra parts are shown from code depending on the widget's height.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/s_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_glow"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingHorizontal="14dp"
+    android:paddingTop="13dp"
+    android:paddingBottom="12dp">
+
+    <TextView
+        android:id="@+id/s_date"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="пн, 7 декабря"
+        android:textColor="@color/dim"
+        android:textSize="11sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/s_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:text="Сейчас"
         android:textColor="@color/accent"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 
     <TextView
         android:id="@+id/s_title"
@@ -24,13 +42,12 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:fontFamily="serif"
-        android:textStyle="bold"
         android:includeFontPadding="false"
         android:maxLines="2"
-        android:paddingTop="3dp"
+        android:paddingTop="2dp"
         android:text="Физика"
         android:textColor="@color/chalk"
-        android:textSize="19sp" />
+        android:textSize="20sp" />
 
     <TextView
         android:id="@+id/s_sub"
@@ -41,38 +58,39 @@
         android:paddingTop="2dp"
         android:text="каб. 214"
         android:textColor="@color/dim"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 
+    <!-- 2x2: pushes the countdown to the bottom; tall: stays 0 high -->
     <FrameLayout
+        android:id="@+id/s_space"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
     <FrameLayout
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp">
 
         <Chronometer
             android:id="@+id/s_cd"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed"
+            android:fontFamily="sans-serif-light"
             android:includeFontPadding="false"
             android:textColor="@color/chalk"
-            android:textSize="36sp"
-            android:textStyle="bold" />
+            android:textSize="34sp" />
 
         <TextView
             android:id="@+id/s_cd_text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed"
+            android:fontFamily="sans-serif-light"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="Всё"
             android:textColor="@color/chalk"
             android:textSize="28sp"
-            android:textStyle="bold"
             android:visibility="gone" />
     </FrameLayout>
 
@@ -81,16 +99,74 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:maxLines="1"
+        android:paddingTop="2dp"
         android:text="до звонка"
         android:textColor="@color/dim"
-        android:textSize="10sp" />
+        android:textSize="11sp" />
 
     <ProgressBar
         android:id="@+id/s_progress"
         style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="3dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="2dp"
+        android:layout_marginTop="7dp"
         android:max="1000"
         android:progressDrawable="@drawable/rail_now" />
+
+    <!-- tall only: everything below -->
+    <LinearLayout
+        android:id="@+id/s_more"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- the next lessons: rows added from code (widget_next_row.xml) -->
+        <LinearLayout
+            android:id="@+id/s_up"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:orientation="vertical" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/rule" />
+
+        <TextView
+            android:id="@+id/s_marks"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="5 4 3 4"
+            android:textColor="@color/dim"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/s_hw"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="ДЗ на завтра: 3"
+            android:textColor="@color/dim"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/s_next"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="домой в 14:50"
+            android:textColor="@color/dim"
+            android:textSize="11sp" />
+    </LinearLayout>
 </LinearLayout>
