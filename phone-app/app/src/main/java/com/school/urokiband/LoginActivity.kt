@@ -108,6 +108,8 @@ class LoginActivity : Activity() {
                     done = true
                     CookieManager.getInstance().flush()
                     SchoolStatus.write(this, SchoolStatus.State.NONE)
+                    ReloginState.clear(this)
+                    SessionLog.loggedIn(this, quiet = false)
                     SyncJob.schedule(this)
                     setResult(RESULT_OK)
                     finish()

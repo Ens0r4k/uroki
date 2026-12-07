@@ -169,7 +169,21 @@ class MainActivity : Activity() {
                 val stale = System.currentTimeMillis() - at > 30 * 60_000
                 // refresh on open if the last attempt is older than 30 min (and the login is still valid)
                 if (state != SchoolStatus.State.AUTH && stale) syncSchool()
+                // login expired and nobody tried the quiet way yet: try it before asking for the password
+                if (state == SchoolStatus.State.AUTH && !ReloginState.tried(this)) quietLogin()
             }
+        }
+    }
+
+    private fun quietLogin() {
+        schoolStatus.text = "Моя школа: обновляю вход…"
+        SilentLogin.run(this) { ok ->
+            ReloginState.markTried(this)
+            if (isFinishing || isDestroyed) return@run
+            if (ok) {
+                SchoolStatus.write(this, SchoolStatus.State.NONE)
+                safely("sync") { syncSchool() }
+            } else safely("school status") { showSchoolStatus() }
         }
     }
 
@@ -372,7 +386,7 @@ class MainActivity : Activity() {
             .setItems(arrayOf("Отчёт о загрузке (скопировать)", "Обновить сейчас", "Отключить")) { _, which ->
                 when (which) {
                     0 -> {
-                        val report = SchoolReport.read(this)
+                        val report = SchoolReport.read(this) + "\n\n" + SessionLog.report(this)
                         getSystemService(ClipboardManager::class.java)
                             ?.setPrimaryClip(ClipData.newPlainText("Уроки: отчёт", report))
                         AlertDialog.Builder(this)

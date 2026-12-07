@@ -46,21 +46,31 @@ object MySchool {
         sessionFile(ctx).delete()
     }
 
-    private fun cookies(ctx: Context): String =
+    fun session(ctx: Context): String? =
         runCatching { sessionFile(ctx).readText() }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: throw AuthException("нет входа")
+
+    private fun cookies(ctx: Context): String = session(ctx) ?: throw AuthException("нет входа")
 
     /** Keep the session fresh: apply Set-Cookie headers to the stored cookie string. */
     private fun mergeSetCookies(ctx: Context, headers: List<String>?) {
         if (headers.isNullOrEmpty()) return
+        saveSession(ctx, mergeCookies(cookies(ctx), headers))
+    }
+
+    /** Cookie header + Set-Cookie lines -> new cookie header; deleted cookies (Max-Age=0, empty) go away. */
+    internal fun mergeCookies(header: String, setCookies: List<String>): String {
         val jar = LinkedHashMap<String, String>()
-        cookies(ctx).split(";").map { it.trim() }.filter { "=" in it }
+        header.split(";").map { it.trim() }.filter { "=" in it }
             .forEach { jar[it.substringBefore("=")] = it.substringAfter("=") }
-        headers.forEach { h ->
+        setCookies.forEach { h ->
             val pair = h.substringBefore(";").trim()
-            if ("=" in pair) jar[pair.substringBefore("=")] = pair.substringAfter("=")
+            if ("=" !in pair) return@forEach
+            val name = pair.substringBefore("=")
+            val value = pair.substringAfter("=")
+            val deleted = value.isEmpty() || Regex("(?i);\\s*max-age=(0|-\\d+)\\b").containsMatchIn(h)
+            if (deleted) jar.remove(name) else jar[name] = value
         }
-        saveSession(ctx, jar.entries.joinToString("; ") { "${it.key}=${it.value}" })
+        return jar.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     private fun http(ctx: Context, method: String, path: String, body: String? = null): String {
@@ -424,11 +434,16 @@ object SchoolSync {
             Repo.save(ctx, fresh)
             SchoolStatus.write(ctx, SchoolStatus.State.OK, "L=${f.days.values.sumOf { it.size }}")
             SchoolStatus.clearAuthNotice(ctx)
+            ReloginState.clear(ctx)
             AfterLesson.schedule(ctx)
             true
         } catch (e: MySchool.AuthException) {
             SchoolStatus.write(ctx, SchoolStatus.State.AUTH, e.message.orEmpty())
-            if (SchoolStatus.authNoticeDue(ctx)) {
+            SessionLog.expired(ctx)
+            if (!ReloginState.tried(ctx)) {
+                // first try to get a new session quietly (main process); it syncs again after
+                ReloginJob.start(ctx)
+            } else if (SchoolStatus.authNoticeDue(ctx)) {
                 // say it once (on the phone, where the login happens, and on the watch)
                 SchoolStatus.markAuthNotice(ctx)
                 val title = "Войди в «Мою школу» снова"
