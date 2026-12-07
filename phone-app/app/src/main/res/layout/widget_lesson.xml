@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  "Day ribbon" widget, v2.
-  left: the lesson in focus + countdown | right: what comes after + latest marks
+  "Day ribbon" widget, v3 (1.7.1: fewer things on it).
+  left: the lesson in focus + countdown | right: the next lessons
   bottom: one ribbon segment per lesson today.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -28,21 +28,12 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.08"
             android:maxLines="1"
-            android:text="ЧТ · 3 ДЕКАБРЯ"
+            android:text="чт, 3 декабря"
             android:textColor="@color/dim"
-            android:textSize="10sp" />
+            android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/w_step"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="урок 3 из 6"
-            android:textColor="@color/dim"
-            android:textSize="10sp" />
-    </LinearLayout>
+        </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -169,13 +160,6 @@
                 android:orientation="vertical"
                 android:paddingTop="2dp" />
 
-            <!-- marks added from code (widget_mark.xml) -->
-            <LinearLayout
-                android:id="@+id/w_marks"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal" />
         </LinearLayout>
     </LinearLayout>
 
@@ -197,34 +181,15 @@
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/w_rail_start"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed"
-            android:text="08:30"
-            android:textColor="@color/faint"
-            android:textSize="10sp" />
-
-        <TextView
             android:id="@+id/w_next"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:gravity="center"
             android:maxLines="1"
-            android:paddingHorizontal="8dp"
             android:text="домой в 14:50"
             android:textColor="@color/dim"
             android:textSize="10sp" />
 
-        <TextView
-            android:id="@+id/w_rail_end"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed"
-            android:text="14:50"
-            android:textColor="@color/faint"
-            android:textSize="10sp" />
-    </LinearLayout>
+        </LinearLayout>
 </LinearLayout>

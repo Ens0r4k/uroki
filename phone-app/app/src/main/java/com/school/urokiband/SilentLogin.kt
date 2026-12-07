@@ -28,48 +28,73 @@ object SilentLogin {
     private const val TIMEOUT_MS = 45_000L
     @Volatile private var running = false
 
-    fun run(ctx: Context, done: (Boolean) -> Unit) {
+    /**
+     * [host]: when the app is open, the WebView is attached to its window (1 px, invisible):
+     * a detached WebView may not run the page's scripts that do the trip through ESIA.
+     */
+    fun run(ctx: Context, host: android.view.ViewGroup? = null, done: (Boolean) -> Unit) {
         if (running || !MySchool.isConnected(ctx)) { done(false); return }
         running = true
         val app = ctx.applicationContext
         val main = Handler(Looper.getMainLooper())
-        val web = runCatching { WebView(app) }.getOrElse {
+        val web = runCatching { WebView(host?.context ?: app) }.getOrElse {
             running = false; CrashLog.save(app, "silent login", it); done(false); return
+        }
+        if (host != null) runCatching {
+            web.alpha = 0f
+            host.addView(web, android.view.ViewGroup.LayoutParams(1, 1))
         }
         var finished = false
         var checking = false
+        var lastUrl = MySchool.LOGIN_URL
         fun finish(ok: Boolean) {
             if (finished) return
             finished = true
             running = false
             main.removeCallbacksAndMessages(web)
+            runCatching { (web.parent as? android.view.ViewGroup)?.removeView(web) }
             runCatching { web.stopLoading(); web.destroy() }
-            SessionLog.attempt(app, ok)
+            // where it stopped (host + path only): "esia.gosuslugi.ru/login" = the password is needed
+            SessionLog.attempt(app, ok, runCatching {
+                val u = android.net.Uri.parse(lastUrl); "${u.host}${u.path}"
+            }.getOrDefault(""))
             done(ok)
         }
+        /** The portal page is open: do its cookies make a working session yet? */
+        fun check() {
+            if (finished || checking || !lastUrl.startsWith(MySchool.BASE + "/school")) return
+            val cookie = CookieManager.getInstance().getCookie(MySchool.BASE) ?: return
+            checking = true
+            thread(name = "silent-login") {
+                val old = MySchool.session(app)
+                MySchool.saveSession(app, cookie)
+                val ok = runCatching { MySchool.studentId(app) }.isSuccess
+                if (ok) CookieManager.getInstance().flush()
+                else if (old != null) MySchool.saveSession(app, old) // keep what we had
+                main.post {
+                    checking = false
+                    // not yet: the first /school load may come before the trip through ESIA
+                    if (ok) finish(true)
+                }
+            }
+        }
         main.postAtTime({ finish(false) }, web, android.os.SystemClock.uptimeMillis() + TIMEOUT_MS)
+        // the diary is a single-page app: after the trip through ESIA it may change the address
+        // without a new page load, so look again every few seconds
+        for (k in 1..10) main.postAtTime({ check() }, web, android.os.SystemClock.uptimeMillis() + k * 4_000L)
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                lastUrl = url
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
-                if (finished || checking || !url.startsWith(MySchool.BASE + "/school")) return
-                val cookie = CookieManager.getInstance().getCookie(MySchool.BASE) ?: return
-                checking = true
-                thread(name = "silent-login") {
-                    val old = MySchool.session(app)
-                    MySchool.saveSession(app, cookie)
-                    val ok = runCatching { MySchool.studentId(app) }.isSuccess
-                    if (ok) CookieManager.getInstance().flush()
-                    else if (old != null) MySchool.saveSession(app, old) // keep what we had
-                    main.post {
-                        checking = false
-                        // not yet: the first /school load may come before the trip through ESIA
-                        if (ok) finish(true)
-                    }
-                }
+                lastUrl = view.url ?: url
+                check()
             }
         }
         web.loadUrl(MySchool.LOGIN_URL)
@@ -100,14 +125,15 @@ object SessionLog {
         append(ctx, "${System.currentTimeMillis()} expired")
     }
 
-    fun attempt(ctx: Context, ok: Boolean) {
-        if (ok) loggedIn(ctx, quiet = true) else append(ctx, "${System.currentTimeMillis()} quiet-failed")
+    fun attempt(ctx: Context, ok: Boolean, where: String = "") {
+        if (ok) loggedIn(ctx, quiet = true)
+        else append(ctx, "${System.currentTimeMillis()} quiet-failed" + if (where.isNotEmpty()) " $where" else "")
     }
 
     /** Lines for the diagnostic report: "вход 07.12 08:10 → устарел через 5 ч 20 мин". */
     fun report(ctx: Context): String {
         val events = runCatching { file(ctx).readLines() }.getOrDefault(emptyList())
-            .mapNotNull { l -> l.split(" ").takeIf { it.size == 2 }?.let { (t, k) -> t.toLongOrNull()?.let { it to k } } }
+            .mapNotNull { l -> l.split(" ", limit = 3).takeIf { it.size >= 2 }?.let { p -> p[0].toLongOrNull()?.let { it to p.drop(1).joinToString(" ") } } }
         return describe(events)
     }
 
@@ -117,12 +143,13 @@ object SessionLog {
         val out = mutableListOf("Сессии (последние):")
         var since: Long? = null
         for ((t, k) in events.takeLast(12)) {
-            when (k) {
+            when (k.substringBefore(" ")) {
                 "login", "quiet" -> {
                     since = t
                     out += "  ${fmt.format(t)} " + if (k == "quiet") "тихий вход удался" else "вход вручную"
                 }
-                "quiet-failed" -> out += "  ${fmt.format(t)} тихий вход не удался"
+                "quiet-failed" -> out += "  ${fmt.format(t)} тихий вход не удался" +
+                    k.substringAfter(" ", "").let { if (it.isEmpty()) "" else ", остановился на $it" }
                 "expired" -> {
                     val life = since?.let { ", прожил " + duration(t - it) } ?: ""
                     out += "  ${fmt.format(t)} вход устарел$life"
@@ -146,7 +173,7 @@ object SessionLog {
 class ReloginJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Handler(Looper.getMainLooper()).post {
-            SilentLogin.run(this) { ok ->
+            SilentLogin.run(this, null) { ok ->
                 ReloginState.markTried(this)
                 // either way sync again: with a new session it just works, without one
                 // SchoolSync now sees the quiet attempt was made and tells the user to log in

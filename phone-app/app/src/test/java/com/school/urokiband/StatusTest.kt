@@ -99,7 +99,7 @@ class WidgetModelTest {
 
     @Test fun duringLesson() {
         val m = model("09:40")
-        assertEquals("ПН · 30 НОЯБРЯ", m.dateLine)
+        assertEquals("пн, 30 ноября", m.dateLine)
         assertEquals(listOf("урок 2 из 3", "Сейчас", "Физика", "каб. 214 · до 10:10"), listOf(m.step, m.label, m.title, m.sub))
         assertEquals(at("10:10"), m.target)
         assertEquals(1, m.railNow)

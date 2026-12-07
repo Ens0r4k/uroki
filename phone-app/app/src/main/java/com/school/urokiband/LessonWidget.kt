@@ -140,7 +140,6 @@ object WidgetUpdater {
         // the diary is old: say so where the eye goes first
         v.setTextViewText(R.id.w_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  " + fresh)
         v.setTextColor(R.id.w_date, ctx.getColor(if (fresh.isEmpty()) R.color.dim else R.color.grade3))
-        v.setTextViewText(R.id.w_step, m.step)
         v.setTextViewText(R.id.w_label, m.label.replaceFirstChar { it.uppercase() } + if (m.test) "  ·  контрольная" else "")
         v.setTextViewText(R.id.w_title, m.title)
         v.setTextViewText(R.id.w_sub, m.sub)
@@ -167,8 +166,6 @@ object WidgetUpdater {
             seg.setProgressBar(R.id.seg, 1000, (fill * 1000).toInt(), false)
             v.addView(R.id.w_rail, seg)
         }
-        v.setTextViewText(R.id.w_rail_start, m.railStart)
-        v.setTextViewText(R.id.w_rail_end, m.railEnd)
         // under the ribbon: homework of the lesson in focus if there is any, else when the day ends
         if (m.hw.isNotEmpty()) {
             v.setTextViewText(R.id.w_next, "ДЗ: " + m.hw)
@@ -179,7 +176,7 @@ object WidgetUpdater {
         }
 
         // right column: what's after (rest of today, or the next school day)
-        val maxUp = ((heightDp - 150) / 17).coerceIn(2, 7)
+        val maxUp = ((heightDp - 150) / 17).coerceIn(2, 4)
         val more = m.upcoming.size - maxUp
         v.setTextViewText(R.id.w_up_title, m.upcomingTitle.replaceFirstChar { it.uppercase() } + if (more > 0) "  ·  ещё $more" else "")
         v.removeAllViews(R.id.w_up)
@@ -190,18 +187,6 @@ object WidgetUpdater {
                 val test = m.focusDate != null && data.isTest(it.subject, m.focusDate)
                 v.addView(R.id.w_up, upRow(ctx, it.start, it.subject + if (test) " · КР" else "", if (test) R.color.grade2 else R.color.chalk))
             }
-        }
-
-        // latest marks: big coloured digit + 3-letter subject
-        v.removeAllViews(R.id.w_marks)
-        val marks = data.grades.sortedByDescending { it.date }.take(4)
-        v.setViewVisibility(R.id.w_marks, if (marks.isEmpty()) View.GONE else View.VISIBLE)
-        marks.forEach { g ->
-            val chip = RemoteViews(ctx.packageName, R.layout.widget_mark)
-            chip.setTextViewText(R.id.m_value, g.value)
-            chip.setTextColor(R.id.m_value, ctx.getColor(gradeColorRes(g.value)))
-            chip.setTextViewText(R.id.m_subj, g.subject.take(3))
-            v.addView(R.id.w_marks, chip)
         }
 
         // Tap anywhere -> Gemini (camera if available); tap the header -> this app.

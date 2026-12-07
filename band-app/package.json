@@ -1,6 +1,6 @@
 {
   "name": "uroki-band",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "description": "Mi Band 10 app: next lesson and grades",
   "scripts": {

@@ -217,7 +217,7 @@ data class WidgetModel(
     val focusDate: LocalDate? = null,
 )
 
-private val WIDGET_DATE = DateTimeFormatter.ofPattern("EEE · d MMMM", Locale("ru"))
+private val WIDGET_DATE = DateTimeFormatter.ofPattern("EEE, d MMMM", Locale("ru"))
 
 fun widgetModel(data: SchoolData, st: DayStatus, now: LocalDateTime = LocalDateTime.now()): WidgetModel {
     val m = widgetModelBase(data, st, now)
@@ -235,7 +235,7 @@ private fun widgetModelBase(data: SchoolData, st: DayStatus, now: LocalDateTime)
     val t = now.toLocalTime()
     val lessons = st.today
     val n = lessons.size
-    val dateLine = now.format(WIDGET_DATE).uppercase().replace(".", "")
+    val dateLine = now.format(WIDGET_DATE).replace(".", "")
     val h = hero(st, now)
     val rail = lessons.map {
         when {

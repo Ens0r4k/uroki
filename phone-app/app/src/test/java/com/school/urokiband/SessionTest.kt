@@ -28,13 +28,13 @@ class SessionTest {
         val text = SessionLog.describe(listOf(
             t0 to "login",
             t0 + 5 * h + 20 * 60_000 to "expired",
-            t0 + 6 * h to "quiet-failed",
+            t0 + 6 * h to "quiet-failed esia.gosuslugi.ru/login",
             t0 + 7 * h to "login",
             t0 + 8 * h to "expired",
             t0 + 8 * h + 60_000 to "quiet",
         ))
         assertTrue(text, text.contains("вход устарел, прожил 5 ч 20 мин"))
-        assertTrue(text, text.contains("тихий вход не удался"))
+        assertTrue(text, text.contains("тихий вход не удался, остановился на esia.gosuslugi.ru/login"))
         assertTrue(text, text.contains("прожил 1 ч 0 мин"))
         assertTrue(text, text.contains("тихий вход удался"))
         assertEquals("Сессии: нет данных", SessionLog.describe(emptyList()))

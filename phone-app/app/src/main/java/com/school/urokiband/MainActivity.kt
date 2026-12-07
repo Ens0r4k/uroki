@@ -170,14 +170,18 @@ class MainActivity : Activity() {
                 // refresh on open if the last attempt is older than 30 min (and the login is still valid)
                 if (state != SchoolStatus.State.AUTH && stale) syncSchool()
                 // login expired and nobody tried the quiet way yet: try it before asking for the password
-                if (state == SchoolStatus.State.AUTH && !ReloginState.tried(this)) quietLogin()
+                // the background attempt runs without a window and may fail where this one works
+                if (state == SchoolStatus.State.AUTH && System.currentTimeMillis() - quietTriedAt > 10 * 60_000L) quietLogin()
             }
         }
     }
 
+    private var quietTriedAt = 0L
+
     private fun quietLogin() {
         schoolStatus.text = "Моя школа: обновляю вход…"
-        SilentLogin.run(this) { ok ->
+        quietTriedAt = System.currentTimeMillis()
+        SilentLogin.run(this, findViewById(android.R.id.content)) { ok ->
             ReloginState.markTried(this)
             if (isFinishing || isDestroyed) return@run
             if (ok) {
