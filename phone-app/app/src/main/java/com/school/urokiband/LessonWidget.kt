@@ -166,14 +166,8 @@ object WidgetUpdater {
             seg.setProgressBar(R.id.seg, 1000, (fill * 1000).toInt(), false)
             v.addView(R.id.w_rail, seg)
         }
-        // under the ribbon: homework of the lesson in focus if there is any, else when the day ends
-        if (m.hw.isNotEmpty()) {
-            v.setTextViewText(R.id.w_next, "ДЗ: " + m.hw)
-            v.setTextColor(R.id.w_next, ctx.getColor(R.color.accent))
-        } else {
-            v.setTextViewText(R.id.w_next, m.nextLine)
-            v.setTextColor(R.id.w_next, ctx.getColor(R.color.dim))
-        }
+        // under the ribbon: only when the day ends (homework lives in its own widget)
+        v.setTextViewText(R.id.w_next, m.nextLine)
 
         // right column: what's after (rest of today, or the next school day)
         val maxUp = ((heightDp - 150) / 17).coerceIn(2, 4)
@@ -188,6 +182,19 @@ object WidgetUpdater {
                 v.addView(R.id.w_up, upRow(ctx, it.start, it.subject + if (test) " · КР" else "", if (test) R.color.grade2 else R.color.chalk))
             }
         }
+
+        // latest marks, minimal: bare digits in one line, only a 3 or a 2 in colour
+        val marks = data.grades.sortedByDescending { it.date }.take(6)
+        v.setViewVisibility(R.id.w_marks, if (marks.isEmpty()) View.GONE else View.VISIBLE)
+        v.setTextViewText(R.id.w_marks, android.text.SpannableStringBuilder().apply {
+            marks.forEachIndexed { i, g ->
+                if (i > 0) append("  ")
+                val from = length
+                append(g.value)
+                setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(gradeColorRes(g.value))), from, length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        })
 
         // Tap anywhere -> Gemini (camera if available); tap the header -> this app.
         val gemini = PendingIntent.getActivity(

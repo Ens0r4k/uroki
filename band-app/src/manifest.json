@@ -1,8 +1,8 @@
 {
   "package": "com.school.urokiband",
   "name": "Уроки",
-  "versionName": "1.7.1",
-  "versionCode": 171,
+  "versionName": "1.7.2",
+  "versionCode": 172,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": ["watch"],
