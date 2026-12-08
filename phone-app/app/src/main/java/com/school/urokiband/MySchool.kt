@@ -435,6 +435,7 @@ object SchoolSync {
             SchoolStatus.write(ctx, SchoolStatus.State.OK, "L=${f.days.values.sumOf { it.size }}")
             SchoolStatus.clearAuthNotice(ctx)
             ReloginState.clear(ctx)
+            SessionClock.schedule(ctx)
             AfterLesson.schedule(ctx)
             true
         } catch (e: MySchool.AuthException) {

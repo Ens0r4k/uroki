@@ -39,7 +39,10 @@ class LessonWidget : AppWidgetProvider() {
             Intent.ACTION_DATE_CHANGED -> {
                 WidgetUpdater.updateAll(ctx)
                 AfterLesson.schedule(ctx)
-                if (intent.action == Intent.ACTION_BOOT_COMPLETED) BandService.ensureRunning(ctx)
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+                    BandService.ensureRunning(ctx)
+                    SessionClock.schedule(ctx) // alarms do not survive a reboot
+                }
             }
         }
     }

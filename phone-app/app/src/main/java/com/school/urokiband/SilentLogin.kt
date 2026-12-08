@@ -32,7 +32,7 @@ object SilentLogin {
      * [host]: when the app is open, the WebView is attached to its window (1 px, invisible):
      * a detached WebView may not run the page's scripts that do the trip through ESIA.
      */
-    fun run(ctx: Context, host: android.view.ViewGroup? = null, done: (Boolean) -> Unit) {
+    fun run(ctx: Context, host: android.view.ViewGroup? = null, proactive: Boolean = false, done: (Boolean) -> Unit) {
         if (running || !MySchool.isConnected(ctx)) { done(false); return }
         running = true
         val app = ctx.applicationContext
@@ -57,7 +57,8 @@ object SilentLogin {
             // where it stopped (host + path only): "esia.gosuslugi.ru/login" = the password is needed
             SessionLog.attempt(app, ok, runCatching {
                 val u = android.net.Uri.parse(lastUrl); "${u.host}${u.path}"
-            }.getOrDefault(""))
+            }.getOrDefault(""), proactive)
+            if (ok) SessionClock.schedule(app)
             done(ok)
         }
         /** The portal page is open: do its cookies make a working session yet? */
@@ -125,17 +126,21 @@ object SessionLog {
         append(ctx, "${System.currentTimeMillis()} expired")
     }
 
-    fun attempt(ctx: Context, ok: Boolean, where: String = "") {
-        if (ok) loggedIn(ctx, quiet = true)
-        else append(ctx, "${System.currentTimeMillis()} quiet-failed" + if (where.isNotEmpty()) " $where" else "")
+    /** A quiet login: after the session ran out, or ([proactive]) before it does. */
+    fun attempt(ctx: Context, ok: Boolean, where: String = "", proactive: Boolean = false) {
+        val t = System.currentTimeMillis()
+        if (proactive) append(ctx, if (ok) "$t refresh" else "$t refresh-failed" + if (where.isNotEmpty()) " $where" else "")
+        else if (ok) loggedIn(ctx, quiet = true)
+        else append(ctx, "$t quiet-failed" + if (where.isNotEmpty()) " $where" else "")
     }
 
+    /** All logged events, oldest first: (time ms, kind and details). */
+    fun events(ctx: Context): List<Pair<Long, String>> =
+        runCatching { file(ctx).readLines() }.getOrDefault(emptyList())
+            .mapNotNull { l -> l.split(" ", limit = 2).takeIf { it.size == 2 }?.let { p -> p[0].toLongOrNull()?.let { it to p[1] } } }
+
     /** Lines for the diagnostic report: "вход 07.12 08:10 → устарел через 5 ч 20 мин". */
-    fun report(ctx: Context): String {
-        val events = runCatching { file(ctx).readLines() }.getOrDefault(emptyList())
-            .mapNotNull { l -> l.split(" ", limit = 3).takeIf { it.size >= 2 }?.let { p -> p[0].toLongOrNull()?.let { it to p.drop(1).joinToString(" ") } } }
-        return describe(events)
-    }
+    fun report(ctx: Context): String = describe(events(ctx))
 
     internal fun describe(events: List<Pair<Long, String>>): String {
         if (events.isEmpty()) return "Сессии: нет данных"
@@ -144,10 +149,16 @@ object SessionLog {
         var since: Long? = null
         for ((t, k) in events.takeLast(12)) {
             when (k.substringBefore(" ")) {
-                "login", "quiet" -> {
+                "login", "quiet", "refresh" -> {
                     since = t
-                    out += "  ${fmt.format(t)} " + if (k == "quiet") "тихий вход удался" else "вход вручную"
+                    out += "  ${fmt.format(t)} " + when (k) {
+                        "quiet" -> "тихий вход удался"
+                        "refresh" -> "вход обновлён заранее"
+                        else -> "вход вручную"
+                    }
                 }
+                "refresh-failed" -> out += "  ${fmt.format(t)} обновить вход заранее не удалось" +
+                    k.substringAfter(" ", "").let { if (it.isEmpty()) "" else ", остановился на $it" }
                 "quiet-failed" -> out += "  ${fmt.format(t)} тихий вход не удался" +
                     k.substringAfter(" ", "").let { if (it.isEmpty()) "" else ", остановился на $it" }
                 "expired" -> {
@@ -172,8 +183,15 @@ object SessionLog {
  */
 class ReloginJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
+        val proactive = params.extras.getBoolean(PROACTIVE, false)
         Handler(Looper.getMainLooper()).post {
-            SilentLogin.run(this, null) { ok ->
+            SilentLogin.run(this, null, proactive) { ok ->
+                if (proactive) {
+                    // the session still works: on success sync with the new one, otherwise nothing changes
+                    if (ok) SyncJob.runNow(this)
+                    runCatching { jobFinished(params, false) }
+                    return@run
+                }
                 ReloginState.markTried(this)
                 // either way sync again: with a new session it just works, without one
                 // SchoolSync now sees the quiet attempt was made and tells the user to log in
@@ -188,12 +206,17 @@ class ReloginJob : JobService() {
 
     companion object {
         private const val ID = 4213
+        private const val ID_PROACTIVE = 4214
+        private const val PROACTIVE = "proactive"
 
-        fun start(ctx: Context) = runCatching {
+        /** [proactive]: renew a session that still works (from [SessionClock]), not one that ran out. */
+        fun start(ctx: Context, proactive: Boolean = false) = runCatching {
             val js = ctx.getSystemService(JobScheduler::class.java) ?: return@runCatching
-            if (js.getPendingJob(ID) != null) return@runCatching
+            val id = if (proactive) ID_PROACTIVE else ID
+            if (js.getPendingJob(id) != null) return@runCatching
             js.schedule(
-                JobInfo.Builder(ID, ComponentName(ctx, ReloginJob::class.java))
+                JobInfo.Builder(id, ComponentName(ctx, ReloginJob::class.java))
+                    .setExtras(android.os.PersistableBundle().apply { putBoolean(PROACTIVE, proactive) })
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setOverrideDeadline(60_000)
                     .build()

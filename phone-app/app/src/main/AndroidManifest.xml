@@ -103,6 +103,11 @@
             android:foregroundServiceType="connectedDevice"
             android:process=":band" />
 
+        <!-- renews the Госуслуги login shortly before it runs out (SessionClock) -->
+        <receiver
+            android:name=".SessionRefreshReceiver"
+            android:exported="false" />
+
         <!-- refresh the diary 1 and 5 minutes after each lesson -->
         <receiver
             android:name=".AfterLessonReceiver"

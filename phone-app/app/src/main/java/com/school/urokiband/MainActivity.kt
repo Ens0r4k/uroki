@@ -390,7 +390,7 @@ class MainActivity : Activity() {
             .setItems(arrayOf("Отчёт о загрузке (скопировать)", "Обновить сейчас", "Отключить")) { _, which ->
                 when (which) {
                     0 -> {
-                        val report = SchoolReport.read(this) + "\n\n" + SessionLog.report(this)
+                        val report = SchoolReport.read(this) + "\n\n" + SessionLog.report(this) + "\n" + SessionClock.report(this)
                         getSystemService(ClipboardManager::class.java)
                             ?.setPrimaryClip(ClipData.newPlainText("Уроки: отчёт", report))
                         AlertDialog.Builder(this)

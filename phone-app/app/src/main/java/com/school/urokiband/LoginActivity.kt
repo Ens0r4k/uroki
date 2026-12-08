@@ -110,6 +110,7 @@ class LoginActivity : Activity() {
                     SchoolStatus.write(this, SchoolStatus.State.NONE)
                     ReloginState.clear(this)
                     SessionLog.loggedIn(this, quiet = false)
+                    SessionClock.schedule(this)
                     SyncJob.schedule(this)
                     setResult(RESULT_OK)
                     finish()
