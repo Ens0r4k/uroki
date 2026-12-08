@@ -16,7 +16,7 @@ object CrashLog {
         runCatching {
             val sw = StringWriter()
             e.printStackTrace(PrintWriter(sw))
-            val head = "Уроки ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · " +
+            val head = "Звонок ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · " +
                 "${Build.MANUFACTURER} ${Build.MODEL} · $where · ${LocalDateTime.now().withNano(0)}\n"
             file(ctx).writeText(head + sw.toString().take(6000))
         }

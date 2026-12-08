@@ -227,7 +227,7 @@ class MainActivity : Activity() {
             .setMessage("Скопируй этот текст и пришли его, чтобы её исправить.\n\n$report")
             .setPositiveButton("Копировать") { _, _ ->
                 getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Уроки: ошибка", report))
+                    ?.setPrimaryClip(ClipData.newPlainText("Звонок: ошибка", report))
                 toast("Скопировано")
             }
             .setNegativeButton("Закрыть", null)
@@ -392,7 +392,7 @@ class MainActivity : Activity() {
                     0 -> {
                         val report = SchoolReport.read(this) + "\n\n" + SessionLog.report(this) + "\n" + SessionClock.report(this)
                         getSystemService(ClipboardManager::class.java)
-                            ?.setPrimaryClip(ClipData.newPlainText("Уроки: отчёт", report))
+                            ?.setPrimaryClip(ClipData.newPlainText("Звонок: отчёт", report))
                         AlertDialog.Builder(this)
                             .setTitle("Отчёт скопирован")
                             .setMessage("В нём нет имён и паролей, только как выглядят данные. Вставь его в чат.\n\n$report")

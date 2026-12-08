@@ -567,7 +567,7 @@ internal fun MainActivity.batteryBanner() {
     if (System.currentTimeMillis() < prefs.getLong("banner_hidden_until", 0)) return
     list.addView(TextView(this).apply {
         textSize = 13f
-        text = SpannableStringBuilder("Телефон может усыплять Уроки, и звонки с оценками будут опаздывать. ").apply {
+        text = SpannableStringBuilder("Телефон может усыплять «Звонок», и звонки с оценками будут опаздывать. ").apply {
             setSpan(ForegroundColorSpan(getColor(R.color.grade3)), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             val from = length
             append("Настроить")

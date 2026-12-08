@@ -21,8 +21,8 @@ android {
         applicationId = "com.school.urokiband"
         minSdk = 26
         targetSdk = 35
-        versionCode = 183
-        versionName = "1.8.3"
+        versionCode = 190
+        versionName = "1.9.0"
     }
     buildFeatures { buildConfig = true }
     signingConfigs {

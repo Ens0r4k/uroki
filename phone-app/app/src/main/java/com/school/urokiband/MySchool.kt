@@ -81,7 +81,7 @@ object MySchool {
             c.readTimeout = 25_000
             c.requestMethod = method
             c.setRequestProperty("Accept", "application/json")
-            c.setRequestProperty("User-Agent", "Uroki/${BuildConfig.VERSION_NAME} (Android)")
+            c.setRequestProperty("User-Agent", "Zvonok/${BuildConfig.VERSION_NAME} (Android)")
             c.setRequestProperty("Cookie", cookies(ctx))
             if (body != null) {
                 c.doOutput = true
@@ -414,7 +414,7 @@ object SchoolSync {
         SchoolStatus.write(ctx, SchoolStatus.State.SYNCING)
         return try {
             val f = MySchool.fetch(ctx)
-            SchoolReport.write(ctx, "Уроки ${BuildConfig.VERSION_NAME}, ${LocalDateTime.now().withNano(0)}\n${f.report}")
+            SchoolReport.write(ctx, "Звонок ${BuildConfig.VERSION_NAME}, ${LocalDateTime.now().withNano(0)}\n${f.report}")
             val data = Repo.load(ctx, fresh = true)
             if (f.grades.isNotEmpty()) GradeInbox.record(ctx, data.grades, f.grades, data)
             // Holidays / start of term come back empty: keep what we had rather than wipe it.

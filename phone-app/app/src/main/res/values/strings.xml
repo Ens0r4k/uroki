@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Уроки</string>
+    <string name="app_name">Звонок</string>
     <string name="widget_name">Следующий урок</string>
     <string name="widget_small_name">Урок · мини</string>
     <string name="widget_small_description">Текущий или следующий урок и отсчёт до звонка</string>

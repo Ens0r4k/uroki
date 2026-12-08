@@ -78,7 +78,7 @@ test('grades as tiles, two per row, newest first', () => {
 test('nothing from the phone yet', () => {
   const v = buildView(null, at(7, 0))
   assert.equal(v.hero.big, 'Жду')
-  assert.equal(v.hero.nextTitle, 'Открой «Уроки» на телефоне')
+  assert.equal(v.hero.nextTitle, 'Открой «Звонок» на телефоне')
   assert.equal(v.rows.length, 0)
 })
 

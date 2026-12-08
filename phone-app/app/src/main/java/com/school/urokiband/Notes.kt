@@ -123,7 +123,7 @@ object Reliability {
                 start(a, Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$pkg")),
                     Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), details(pkg))
             },
-            Check("Автозапуск и работа в фоне", "в i Manager: «Управление приложениями», затем «Автозапуск» и Уроки. " +
+            Check("Автозапуск и работа в фоне", "в i Manager: «Управление приложениями», затем «Автозапуск» и «Звонок». " +
                 "Статус здесь не виден, проверь сам", null, "Открыть") { a ->
                 start(a,
                     Intent().setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),

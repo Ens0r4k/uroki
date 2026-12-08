@@ -227,7 +227,7 @@ export function buildView(data, now) {
       hero: {
         label: 'Нет данных', big: 'Жду', bigCls: 'b3', unit: '', progress: -1,
         nowLine: 'с телефона ещё ничего не пришло',
-        nextLabel: 'Что сделать', nextTitle: 'Открой «Уроки» на телефоне',
+        nextLabel: 'Что сделать', nextTitle: 'Открой «Звонок» на телефоне',
         nextSub: 'и нажми строку «Браслет»', dayLine: '',
       },
       listTitle: '', rows: [], gradeRows: [], avgRows: [], topMarks: [], foot: '',

@@ -385,7 +385,7 @@ export default {
     } catch (e) {}
     refreshTimer = setTimeout(() => {
       refreshTimer = null
-      this.setRefresh('Телефон не ответил. Открой «Уроки» на нём', 'err')
+      this.setRefresh('Телефон не ответил. Открой «Звонок» на нём', 'err')
     }, 30000)
   },
 

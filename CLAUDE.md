@@ -4,11 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-«Уроки» — a student's school schedule + grades on a Vivo phone (Android 17, OriginOS), three home-screen widgets, and a companion app on a **Xiaomi Smart Band 10** reached through the third-party **Notify for Xiaomi** app. Data comes from the federal «Моя школа» diary (via Госуслуги) or is typed in by hand. The user writes in Russian; answer in Russian. All UI strings are Russian.
+«Звонок» (until 1.9.0 «Уроки») — a student's school schedule + grades on a Vivo phone (Android 17, OriginOS), three home-screen widgets, and a companion app on a **Xiaomi Smart Band 10** reached through the third-party **Notify for Xiaomi** app. Data comes from the federal «Моя школа» diary (via Госуслуги) or is typed in by hand. The user writes in Russian; answer in Russian. All UI strings are Russian.
 
+- The app is shown as «Звонок»; package `com.school.urokiband`, class names (`UrokiApp`) and the repo's code keep the old name on purpose (changing the package breaks updates). The word «уроки» in texts like «Уроки закончились» is ordinary Russian, not the name.
+- Public repo: https://github.com/nev33r/zvonok (MIT). README is written plainly in first person; the user disliked the earlier "AI-sounding" description.
 - `phone-app/` — Android app, Kotlin, no AndroidX UI (plain `android.app.Activity`, views built in code + a few XML layouts). Package/applicationId `com.school.urokiband`.
 - `band-app/` — Vela JS quick app (`.ux` + plain JS) for the band, built into a `.rpk`. Same package name `com.school.urokiband` — **must stay identical to the phone app**, Notify routes messages by it.
-- `keys/` (not in git) — signing keys + README with passwords. `ready/` (not in git) — finished `Uroki-phone-X.Y.Z.apk` / `Uroki-band-X.Y.Z.rpk` + `previews/` screenshots handed to the user.
+- `keys/` (not in git) — signing keys + README with passwords. `ready/` (not in git) — finished `Zvonok-phone-X.Y.Z.apk` / `Zvonok-band-X.Y.Z.rpk` + `previews/` screenshots handed to the user.
 
 ## Toolchain & commands (Windows)
 
