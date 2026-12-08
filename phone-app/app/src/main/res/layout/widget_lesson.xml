@@ -154,6 +154,7 @@
         android:orientation="vertical" />
 
     <FrameLayout
+        android:id="@+id/w_rule"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@color/w_rule" />

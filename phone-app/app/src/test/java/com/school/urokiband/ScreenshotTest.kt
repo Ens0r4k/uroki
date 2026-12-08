@@ -80,7 +80,7 @@ class ScreenshotTest {
         val data = Repo.load(ctx)
         val now = LocalDateTime.now()
         val dens = ctx.resources.displayMetrics.density
-        for ((name, hdp) in listOf("widget_4x2" to 185, "widget_4x3" to 260)) {
+        for ((name, hdp) in listOf("widget_4x2" to 182, "widget_4x3" to 260, "widget_4x2_h161" to 161, "widget_4x2_h146" to 146, "widget_4x2_h140" to 140, "widget_4x2_h125" to 125, "widget_4x2_h100" to 100)) {
             val rv = WidgetUpdater.buildViews(ctx, data, computeStatus(data, now), now, hdp)
             val host = FrameLayout(ctx)
             val v = rv.apply(ctx, host)
@@ -96,7 +96,7 @@ class ScreenshotTest {
             host.addView(rv.apply(ctx, host))
             shoot(host, "widget_4x2_evening", (360 * dens).toInt(), (185 * dens).toInt())
         }
-        for ((name, hdp) in listOf("widget_2x2" to 170, "widget_2x3" to 260, "widget_2x4" to 360)) {
+        for ((name, hdp) in listOf("widget_2x2" to 170, "widget_2x2_h110" to 110, "widget_2x2_h135" to 135, "widget_2x3" to 260, "widget_2x4" to 360)) {
             val sv = WidgetUpdater.buildSmall(ctx, data, computeStatus(data, now), now, hdp)
             val sh = FrameLayout(ctx)
             sh.addView(sv.apply(ctx, sh))

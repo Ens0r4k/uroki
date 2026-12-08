@@ -99,19 +99,27 @@ object WidgetUpdater {
         val now = LocalDateTime.now()
         val st = computeStatus(data, now)
         val fresh = freshness(ctx, data)
-        for (id in ids) {
-            val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-            mgr.updateAppWidget(id, buildViews(ctx, data, st, now, if (h > 0) h else 180, fresh))
-        }
-        for (id in small) {
-            val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-            mgr.updateAppWidget(id, buildSmall(ctx, data, st, now, if (h > 0) h else 110, fresh))
-        }
-        for (id in hw) {
-            val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-            mgr.updateAppWidget(id, HomeworkWidget.build(ctx, data, now.toLocalDate(), if (h > 0) h else 180))
-        }
+        for (id in ids) mgr.updateAppWidget(id, sized(mgr, id, 180, BIG_HEIGHTS) { h -> buildViews(ctx, data, st, now, h, fresh) })
+        for (id in small) mgr.updateAppWidget(id, sized(mgr, id, 110, SMALL_HEIGHTS) { h -> buildSmall(ctx, data, st, now, h, fresh) })
+        for (id in hw) mgr.updateAppWidget(id, sized(mgr, id, 180, BIG_HEIGHTS) { h -> HomeworkWidget.build(ctx, data, now.toLocalDate(), h) })
         schedule(ctx, st, ids.isNotEmpty() || small.isNotEmpty() || hw.isNotEmpty())
+    }
+
+    /** Heights (dp) a layout is prepared for; the launcher shows the largest one that fits the widget. */
+    private val BIG_HEIGHTS = listOf(100, 125, 140, 146, 161, 182, 203, 224, 245, 266, 300, 360)
+    private val SMALL_HEIGHTS = listOf(100, 125, 150, 170, 230, 251, 272, 293, 320, 360, 420, 480)
+
+    /**
+     * Android 12+: one layout per height and the launcher picks the one for the real size on screen
+     * (the reported max height can be larger than what is shown, which clipped the countdown on vivo).
+     * Older Android: one layout for the reported max height.
+     */
+    private fun sized(mgr: AppWidgetManager, id: Int, fallback: Int, heights: List<Int>, build: (Int) -> RemoteViews): RemoteViews {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return RemoteViews(heights.associate { android.util.SizeF(100f, it.toFloat()) to build(it) })
+        }
+        val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        return build(if (h > 0) h else fallback)
     }
 
     /** "" when the diary is fresh (or not connected), else "войди в дневник" / "5 ч назад". */
@@ -154,6 +162,11 @@ object WidgetUpdater {
         v.setViewVisibility(R.id.s_progress, if (p != null) View.VISIBLE else View.GONE)
         if (p != null) v.setProgressBar(R.id.s_progress, 1000, (p * 1000).toInt(), false)
 
+        // low 2x2 cells (some launchers give ~110 dp): drop the room line, then the "до звонка" caption
+        v.setViewVisibility(R.id.s_sub, if (heightDp >= 150) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.s_cd_label, if (heightDp >= 125) View.VISIBLE else View.GONE)
+        v.setInt(R.id.s_title, "setMaxLines", if (heightDp >= 150) 2 else 1)
+
         val tall = heightDp >= SMALL_TALL_DP
         // 2x3 has no room for the date; 2x4 and up show it
         val withDate = heightDp >= 300
@@ -185,12 +198,19 @@ object WidgetUpdater {
         val m = widgetModel(data, st, now)
         v.setInt(R.id.w_root, "setBackgroundResource", background(ctx))
 
+        // what fits into this height (see bigLayout)
+        val lay = bigLayout(heightDp)
+        v.setViewVisibility(R.id.w_header, if (lay.header) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.w_rule, if (lay.bottom) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.w_bottom, if (lay.bottom) View.VISIBLE else View.GONE)
+
         // the diary is old: say so where the eye goes first
         v.setTextViewText(R.id.w_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  " + fresh)
         v.setTextColor(R.id.w_date, ctx.getColor(if (fresh.isEmpty()) R.color.w_dim else R.color.w_grade3))
         v.setTextViewText(R.id.w_label, m.label.replaceFirstChar { it.uppercase() } + if (m.test) "  ·  контрольная" else "")
         v.setTextViewText(R.id.w_title, m.title)
-        v.setTextViewText(R.id.w_sub, m.sub)
+        // no header: the "log in again" / stale-diary note moves under the lesson
+        v.setTextViewText(R.id.w_sub, if (lay.header || fresh.isEmpty()) m.sub else m.sub + "  ·  " + fresh)
 
         // countdown (ticks by itself); after school there is nothing to count down, so the
         // corner stays empty instead of saying "Всё на сегодня" and the lesson name gets the room
@@ -215,7 +235,8 @@ object WidgetUpdater {
         v.setTextViewText(R.id.w_next, m.nextLine)
 
         // the next lessons as a timetable: time, subject, room
-        upcomingRows(ctx, v, R.id.w_up, data, m, ((heightDp - 135) / 20).coerceIn(1, 5))
+        // (the empty row box stays: it keeps the bottom line at the bottom)
+        if (lay.rows > 0) upcomingRows(ctx, v, R.id.w_up, data, m, lay.rows) else v.removeAllViews(R.id.w_up)
 
         // bottom: latest marks as bare digits (only a 3 or a 2 in colour) | homework for the next day
         v.setTextViewText(R.id.w_marks, marksText(ctx, data, 6))
@@ -235,6 +256,23 @@ object WidgetUpdater {
         v.setOnClickPendingIntent(R.id.w_root, gemini)
         v.setOnClickPendingIntent(R.id.w_header, app)
         return v
+    }
+
+    data class BigLayout(val header: Boolean, val bottom: Boolean, val rows: Int)
+
+    /**
+     * Which parts of the big widget fit into [h] dp. Pure. Measured on renders: the lesson block with
+     * padding and the progress line takes 100, the bottom line (rule, marks, homework) 25 more,
+     * the header 15, each timetable row 21. A next lesson goes in before the header does.
+     */
+    fun bigLayout(h: Int): BigLayout {
+        val withBottom = h >= 125
+        val rest = h - (if (withBottom) 125 else 100)
+        return when {
+            rest >= 21 + 15 -> BigLayout(true, withBottom, ((rest - 15) / 21).coerceAtMost(6))
+            rest >= 21 -> BigLayout(false, withBottom, 1)
+            else -> BigLayout(rest >= 15, withBottom, 0)
+        }
     }
 
     /** Lessons after the one in focus, as rows of [container]; the last row says "ещё N" if they don't all fit. */
