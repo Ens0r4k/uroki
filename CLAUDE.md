@@ -44,6 +44,7 @@ The user explicitly rejects the "made by AI" look (a list of 30 signs: gradients
 - marks: 5 and 4 in chalk (4 a bit dimmer), only 3 (ochre `grade3`) and 2 (red pen `grade2`) are coloured;
 - done homework is crossed out (strikethrough), never ticked; «контрольная» is underlined red text;
 - no em dashes in user-visible strings (use a comma, colon or a new sentence).
+- **widgets (1.8.1) have their own palette** `w_*` in `colors.xml`: same slate, beige text `w_text` #ECDDC4 instead of chalk, burgundy `w_accent` #B8404F only for "Сейчас" and the lesson progress line (lesson name and countdown stay beige; burgundy titles looked too red next to a 2 / КР). Widget code uses `widgetGradeColorRes`, the app keeps `gradeColorRes`. The user tried a beige-paper widget and rejected it: keep widgets dark.
 
 ## Architecture (phone-app)
 

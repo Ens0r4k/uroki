@@ -19,7 +19,7 @@
             android:ellipsize="end"
             android:fontFamily="serif"
             android:maxLines="1"
-            android:textColor="@color/chalk"
+            android:textColor="@color/w_text"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -29,7 +29,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

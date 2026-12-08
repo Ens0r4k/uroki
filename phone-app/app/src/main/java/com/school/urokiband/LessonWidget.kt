@@ -45,6 +45,15 @@ class LessonWidget : AppWidgetProvider() {
     }
 }
 
+/** Mark colour on the beige widgets (the app's [gradeColorRes] is for the dark slate). */
+fun widgetGradeColorRes(v: String) = when (v) {
+    "5" -> R.color.w_grade5
+    "4" -> R.color.w_grade4
+    "3" -> R.color.w_grade3
+    "2", "1" -> R.color.w_grade2
+    else -> R.color.w_dim
+}
+
 fun gradeColorRes(v: String) = when (v) {
     "5" -> R.color.grade5
     "4" -> R.color.grade4
@@ -153,7 +162,7 @@ object WidgetUpdater {
         v.setViewVisibility(R.id.s_space, if (tall) View.GONE else View.VISIBLE)
         if (tall) {
             v.setTextViewText(R.id.s_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  " + fresh)
-            v.setTextColor(R.id.s_date, ctx.getColor(if (fresh.isEmpty()) R.color.dim else R.color.grade3))
+            v.setTextColor(R.id.s_date, ctx.getColor(if (fresh.isEmpty()) R.color.w_dim else R.color.w_grade3))
             v.setViewVisibility(R.id.s_progress, if (p != null) View.VISIBLE else View.INVISIBLE)
             // measured on renders: ~222 dp of fixed parts (+22 with the date, +24 if the title wraps), 21 dp a row
             val fixed = 222 + (if (withDate) 22 else 0) + (if (m.title.length > 11) 24 else 0)
@@ -178,7 +187,7 @@ object WidgetUpdater {
 
         // the diary is old: say so where the eye goes first
         v.setTextViewText(R.id.w_date, if (fresh.isEmpty()) m.dateLine else m.dateLine + "  ·  " + fresh)
-        v.setTextColor(R.id.w_date, ctx.getColor(if (fresh.isEmpty()) R.color.dim else R.color.grade3))
+        v.setTextColor(R.id.w_date, ctx.getColor(if (fresh.isEmpty()) R.color.w_dim else R.color.w_grade3))
         v.setTextViewText(R.id.w_label, m.label.replaceFirstChar { it.uppercase() } + if (m.test) "  ·  контрольная" else "")
         v.setTextViewText(R.id.w_title, m.title)
         v.setTextViewText(R.id.w_sub, m.sub)
@@ -232,7 +241,7 @@ object WidgetUpdater {
     private fun upcomingRows(ctx: Context, v: RemoteViews, container: Int, data: SchoolData, m: WidgetModel, maxUp: Int) {
         v.removeAllViews(container)
         if (m.upcoming.isEmpty()) {
-            v.addView(container, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "уроков нет", "", R.color.dim))
+            v.addView(container, upRow(ctx, "", if (m.rail.isNotEmpty()) "это последний урок" else "уроков нет", "", R.color.w_dim))
             return
         }
         val shown = m.upcoming.take(maxUp)
@@ -241,7 +250,7 @@ object WidgetUpdater {
             val test = m.focusDate != null && data.isTest(l.subject, m.focusDate)
             val subj = l.subject + (if (test) ", контрольная" else "")
             val room = if (i == shown.lastIndex && more > 0) "ещё $more" else l.room
-            v.addView(container, upRow(ctx, l.start, subj, room, if (test) R.color.grade2 else R.color.chalk))
+            v.addView(container, upRow(ctx, l.start, subj, room, if (test) R.color.w_grade2 else R.color.w_text))
         }
     }
 
@@ -255,7 +264,7 @@ object WidgetUpdater {
                 val from = length
                 append(g.value)
                 val f = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(gradeColorRes(g.value))), from, length, f)
+                setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(widgetGradeColorRes(g.value))), from, length, f)
                 setSpan(android.text.style.AbsoluteSizeSpan(15, true), from, length, f)
                 setSpan(android.text.style.TypefaceSpan("sans-serif-medium"), from, length, f)
             }

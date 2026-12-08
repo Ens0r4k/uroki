@@ -27,7 +27,7 @@
             android:maxLines="1"
             android:ellipsize="end"
             android:text="ДЗ завтра · осталось 2 из 3"
-            android:textColor="@color/chalk"
+            android:textColor="@color/w_text"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -35,7 +35,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Уроки"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="10sp" />
     </LinearLayout>
 
@@ -46,7 +46,7 @@
         android:layout_weight="1"
         android:gravity="center"
         android:text="Домашних заданий нет"
-        android:textColor="@color/dim"
+        android:textColor="@color/w_dim"
         android:textSize="13sp"
         android:visibility="gone" />
 

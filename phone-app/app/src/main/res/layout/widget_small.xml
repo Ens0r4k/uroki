@@ -23,7 +23,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="пн, 7 декабря"
-        android:textColor="@color/dim"
+        android:textColor="@color/w_dim"
         android:textSize="11sp"
         android:visibility="gone" />
 
@@ -33,7 +33,7 @@
         android:layout_height="wrap_content"
         android:maxLines="1"
         android:text="Сейчас"
-        android:textColor="@color/accent"
+        android:textColor="@color/w_accent"
         android:textSize="11sp" />
 
     <TextView
@@ -46,7 +46,7 @@
         android:maxLines="2"
         android:paddingTop="2dp"
         android:text="Физика"
-        android:textColor="@color/chalk"
+        android:textColor="@color/w_text"
         android:textSize="20sp" />
 
     <TextView
@@ -57,7 +57,7 @@
         android:maxLines="1"
         android:paddingTop="2dp"
         android:text="каб. 214"
-        android:textColor="@color/dim"
+        android:textColor="@color/w_dim"
         android:textSize="11sp" />
 
     <!-- 2x2: pushes the countdown to the bottom; tall: stays 0 high -->
@@ -78,7 +78,7 @@
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-light"
             android:includeFontPadding="false"
-            android:textColor="@color/chalk"
+            android:textColor="@color/w_text"
             android:textSize="34sp" />
 
         <TextView
@@ -89,7 +89,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="Всё"
-            android:textColor="@color/chalk"
+            android:textColor="@color/w_text"
             android:textSize="28sp"
             android:visibility="gone" />
     </FrameLayout>
@@ -101,7 +101,7 @@
         android:maxLines="1"
         android:paddingTop="2dp"
         android:text="до звонка"
-        android:textColor="@color/dim"
+        android:textColor="@color/w_dim"
         android:textSize="11sp" />
 
     <ProgressBar
@@ -134,7 +134,7 @@
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/rule" />
+            android:background="@color/w_rule" />
 
         <TextView
             android:id="@+id/s_marks"
@@ -144,7 +144,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="5 4 3 4"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
 
         <TextView
@@ -155,7 +155,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="ДЗ на завтра: 3"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
 
         <TextView
@@ -166,7 +166,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="домой в 14:50"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

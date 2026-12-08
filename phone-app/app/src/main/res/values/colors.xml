@@ -23,6 +23,21 @@
     <color name="grade3">#D4924A</color>
     <color name="grade2">#E25A45</color>
     <color name="icon_bg">#121311</color>
+    <!--
+      Widgets (1.8.0): the dark slate with beige chalk and a burgundy accent, on their own palette.
+      Burgundy marks only "now": the label over the lesson and its progress line.
+      Marks: 5 and 4 in beige, only a 3 (ochre) and a 2 (red) stand out.
+    -->
+    <color name="w_bg">#121311</color>
+    <color name="w_text">#ECDDC4</color>
+    <color name="w_dim">#9A8A7E</color>
+    <color name="w_faint">#5E534D</color>
+    <color name="w_accent">#B8404F</color>
+    <color name="w_rule">#2E2827</color>
+    <color name="w_grade5">#ECDDC4</color>
+    <color name="w_grade4">#BFAF98</color>
+    <color name="w_grade3">#D9964F</color>
+    <color name="w_grade2">#E0604F</color>
     <!-- old names kept for code that still uses them -->
     <color name="text">@color/chalk</color>
     <color name="text_dim">@color/dim</color>

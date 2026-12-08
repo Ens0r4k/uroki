@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:fontFamily="sans-serif-condensed"
         android:maxLines="1"
-        android:textColor="@color/dim"
+        android:textColor="@color/w_dim"
         android:textSize="12sp" />
 
     <TextView
@@ -23,7 +23,7 @@
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="@color/chalk"
+        android:textColor="@color/w_text"
         android:textSize="13sp" />
 
     <TextView
@@ -33,6 +33,6 @@
         android:layout_marginStart="8dp"
         android:fontFamily="sans-serif-condensed"
         android:maxLines="1"
-        android:textColor="@color/dim"
+        android:textColor="@color/w_dim"
         android:textSize="12sp" />
 </LinearLayout>

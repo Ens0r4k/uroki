@@ -31,7 +31,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="пн, 7 декабря"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
 
         <TextView
@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:text="домой в 14:50"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -65,7 +65,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Сейчас"
-                android:textColor="@color/accent"
+                android:textColor="@color/w_accent"
                 android:textSize="11sp" />
 
             <TextView
@@ -78,7 +78,7 @@
                 android:maxLines="1"
                 android:paddingTop="1dp"
                 android:text="Физика"
-                android:textColor="@color/chalk"
+                android:textColor="@color/w_text"
                 android:textSize="21sp" />
 
             <TextView
@@ -89,7 +89,7 @@
                 android:maxLines="1"
                 android:paddingTop="2dp"
                 android:text="каб. 214 · до 10:10"
-                android:textColor="@color/dim"
+                android:textColor="@color/w_dim"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -107,7 +107,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-light"
                 android:includeFontPadding="false"
-                android:textColor="@color/chalk"
+                android:textColor="@color/w_text"
                 android:textSize="30sp" />
 
             <TextView
@@ -118,7 +118,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Всё"
-                android:textColor="@color/chalk"
+                android:textColor="@color/w_text"
                 android:textSize="26sp"
                 android:visibility="gone" />
 
@@ -129,7 +129,7 @@
                 android:maxLines="1"
                 android:paddingTop="2dp"
                 android:text="до звонка"
-                android:textColor="@color/dim"
+                android:textColor="@color/w_dim"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -156,7 +156,7 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/rule" />
+        android:background="@color/w_rule" />
 
     <!-- bottom: latest marks (bare digits, only a 3 or a 2 in colour) | homework for the next day -->
     <LinearLayout
@@ -176,7 +176,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="оценки  5 4 3 4"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
 
         <TextView
@@ -186,7 +186,7 @@
             android:layout_marginStart="10dp"
             android:maxLines="1"
             android:text="ДЗ на завтра: 3"
-            android:textColor="@color/dim"
+            android:textColor="@color/w_dim"
             android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>
