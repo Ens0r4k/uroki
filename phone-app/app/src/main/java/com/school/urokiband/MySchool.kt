@@ -33,8 +33,20 @@ object MySchool {
     const val BASE = "https://www.gosuslugi.ru"
     const val LOGIN_URL = "$BASE/school/feed"
 
-    /** Session missing or expired: the user has to log in again. */
-    class AuthException(msg: String) : Exception(msg)
+    /** Session missing or expired: the user has to log in again. [detail]: what came back, for the report. */
+    class AuthException(msg: String, val detail: String = msg) : Exception(msg)
+
+    /** The server answered, but not with data. [detail]: privacy-safe description for the report. */
+    open class HttpException(msg: String, val detail: String) : IOException(msg)
+
+    /**
+     * The login works (the student was found a moment ago) but the diary refused the data request.
+     * Not an expired login: logging in again gives the same answer (parent account, region
+     * without «Моя школа», ...), so the user must not be sent to the login page in a loop.
+     */
+    class RefusedException(msg: String, detail: String) : HttpException(msg, detail)
+
+    private const val STUDENT_PATH = "/api/myschool/v2/auth/student?role=student"
 
     private fun sessionFile(ctx: Context) = File(ctx.filesDir, "ms_session.txt")
 
@@ -82,6 +94,9 @@ object MySchool {
             c.requestMethod = method
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("User-Agent", "Zvonok/${BuildConfig.VERSION_NAME} (Android)")
+            // what the diary page itself sends with its requests
+            c.setRequestProperty("Origin", BASE)
+            c.setRequestProperty("Referer", LOGIN_URL)
             c.setRequestProperty("Cookie", cookies(ctx))
             if (body != null) {
                 c.doOutput = true
@@ -90,11 +105,12 @@ object MySchool {
             }
             val code = c.responseCode
             mergeSetCookies(ctx, c.headerFields["Set-Cookie"] ?: c.headerFields["set-cookie"])
-            if (code == 401 || code == 403 || code in 300..399) throw AuthException("HTTP $code")
             val stream = if (code in 200..299) c.inputStream else c.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw IOException("сервер ответил $code")
-            if (text.trimStart().startsWith("<")) throw AuthException("вместо данных пришла страница входа")
+            val text = runCatching { stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
+            fun detail() = describeResponse(method, path, code, c.contentType, c.getHeaderField("Location"), text)
+            if (code == 401 || code == 403 || code in 300..399) throw AuthException("HTTP $code", detail())
+            if (code !in 200..299) throw HttpException("сервер ответил $code", detail())
+            if (text.trimStart().startsWith("<")) throw AuthException("вместо данных пришла страница входа", detail())
             return text
         } finally {
             c.disconnect()
@@ -102,13 +118,63 @@ object MySchool {
     }
 
     /** Throws [AuthException] when the session is not valid. */
-    fun studentId(ctx: Context): String {
-        val arr = JSONArray(http(ctx, "GET", "/api/myschool/v2/auth/student?role=student"))
-        if (arr.length() == 0) throw IOException("в «Моей школе» не найден ученик")
-        return arr.getJSONObject(0).optString("student_id").ifBlank {
-            throw IOException("в ответе нет student_id")
+    fun studentId(ctx: Context): String = idOf(students(ctx))
+
+    private fun students(ctx: Context): JSONArray {
+        val text = http(ctx, "GET", STUDENT_PATH)
+        return runCatching { JSONArray(text) }.getOrElse {
+            throw HttpException("ученик: ответ не список", "GET ${STUDENT_PATH.substringBefore("?")}: " + summarizeBody(text))
         }
     }
+
+    private fun idOf(arr: JSONArray): String {
+        if (arr.length() == 0) throw IOException("в «Моей школе» не найден ученик")
+        return arr.optJSONObject(0)?.optString("student_id").orEmpty().ifBlank {
+            throw HttpException("в ответе нет student_id", "Ученик: " + shapeOf(arr))
+        }
+    }
+
+    /** "1 запись; поля: a, b" without any values (they are names and ids). */
+    internal fun shapeOf(arr: JSONArray): String {
+        val keys = arr.optJSONObject(0)?.keys()?.asSequence()?.sorted()?.toList().orEmpty()
+        return "${arr.length()} шт.; поля: " + keys.joinToString(", ").ifEmpty { "нет" }
+    }
+
+    /**
+     * What a failed request got back, with nothing personal: method and path without the query,
+     * the code, content type, where a redirect pointed (host and path) and the body's shape.
+     */
+    internal fun describeResponse(method: String, path: String, code: Int, contentType: String?, location: String?, body: String): String {
+        val where = location?.let { l ->
+            runCatching { java.net.URI(l).let { u -> ", ведёт на ${u.host ?: ""}${u.path ?: ""}" } }.getOrDefault("")
+        }.orEmpty()
+        val type = contentType?.substringBefore(";")?.trim()?.ifEmpty { null } ?: "без типа"
+        return "$method ${path.substringBefore("?")}: HTTP $code, $type$where; " + summarizeBody(body)
+    }
+
+    /** Body shape for the report: HTML or not, JSON keys, and short values of error fields only. */
+    internal fun summarizeBody(body: String): String {
+        val t = body.trim()
+        if (t.isEmpty()) return "тело пустое"
+        if (t.startsWith("<")) {
+            val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(t)?.groupValues?.get(1)?.trim()?.take(60)
+            return "HTML ${t.length} байт" + if (title.isNullOrEmpty()) "" else ", заголовок «$title»"
+        }
+        val obj = runCatching { JSONObject(t) }.getOrNull()
+        if (obj != null) {
+            val keys = obj.keys().asSequence().sorted().toList()
+            val errors = keys.filter { it.lowercase() in ERROR_KEYS }.mapNotNull { k ->
+                obj.opt(k)?.takeIf { it is String || it is Number || it is Boolean }?.let { "$k=${it.toString().take(80)}" }
+            }
+            return "JSON-объект, поля: " + keys.joinToString(", ").ifEmpty { "нет" } +
+                if (errors.isEmpty()) "" else "; " + errors.joinToString("; ")
+        }
+        val arr = runCatching { JSONArray(t) }.getOrNull()
+        if (arr != null) return "JSON-список, ${arr.length()} шт."
+        return "текст ${t.length} байт"
+    }
+
+    private val ERROR_KEYS = setOf("code", "error", "errorcode", "error_code", "message", "status", "description", "title", "reason")
 
     fun interval(d: LocalDate) =
         "${d.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}${d.get(IsoFields.WEEK_BASED_YEAR)}"
@@ -118,7 +184,8 @@ object MySchool {
      * marks for the last 10 weeks, homework for this and next week.
      */
     fun fetch(ctx: Context, today: LocalDate = LocalDate.now()): Fetched {
-        val sid = studentId(ctx)
+        val who = students(ctx)
+        val sid = idOf(who)
         val q = JSONArray()
         fun add(type: String, d: LocalDate) =
             q.put(JSONObject().put("interval_id", interval(d)).put("obj_type", type).put("student_id", sid))
@@ -127,7 +194,18 @@ object MySchool {
         for (w in 0L until marksWeeks(today)) add("student_marks", today.minusWeeks(w))
         add("student_homeworks_materials", today)
         add("student_homeworks_materials", today.plusWeeks(1))
-        val resp = JSONArray(http(ctx, "POST", "/api/myschool/v1/datamart", q.toString()))
+        val student = "Ученик: " + shapeOf(who) + "; запросов: ${q.length()}"
+        // the student request just worked with these cookies, so a refusal here is not an expired login
+        val text = try {
+            http(ctx, "POST", "/api/myschool/v1/datamart", q.toString())
+        } catch (e: AuthException) {
+            throw RefusedException("дневник не отдал данные, ${e.message}", e.detail + "\n" + student)
+        } catch (e: HttpException) {
+            throw HttpException(e.message.orEmpty(), e.detail + "\n" + student)
+        }
+        val resp = runCatching { JSONArray(text) }.getOrElse {
+            throw HttpException("дневник ответил не списком", "POST /api/myschool/v1/datamart: " + summarizeBody(text) + "\n" + student)
+        }
         return parseDatamart(resp, today)
     }
 
@@ -363,13 +441,31 @@ object MySchool {
 /** Privacy-safe description of the last download, so the user can send it for diagnosis. */
 object SchoolReport {
     private fun file(ctx: Context) = File(ctx.filesDir, "ms_report.txt")
-    fun write(ctx: Context, text: String) = runCatching { file(ctx).writeText(text) }
-    fun read(ctx: Context): String = runCatching { file(ctx).readText() }.getOrDefault("Отчёта пока нет")
+    private fun failFile(ctx: Context) = File(ctx.filesDir, "ms_report_fail.txt")
+
+    /** A successful load: its report replaces the last failure. */
+    fun write(ctx: Context, text: String) = runCatching { file(ctx).writeText(text); failFile(ctx).delete() }
+
+    /** A failed load: kept apart, so the last good report (the data's shape) is not lost. */
+    fun fail(ctx: Context, what: String, detail: String) = runCatching {
+        failFile(ctx).writeText("Звонок ${BuildConfig.VERSION_NAME}, ${LocalDateTime.now().withNano(0)}\nЗагрузка не удалась: $what\n$detail")
+    }
+
+    fun read(ctx: Context): String {
+        val fail = runCatching { failFile(ctx).readText() }.getOrNull()
+        val ok = runCatching { file(ctx).readText() }.getOrNull()
+        return when {
+            fail != null && ok != null -> "$fail\n\nПоследняя удачная загрузка:\n$ok"
+            fail != null -> "$fail\n\nУдачных загрузок ещё не было"
+            else -> ok ?: "Отчёта пока нет"
+        }
+    }
 }
 
 /** Last sync result, in a file so both processes see it. */
 object SchoolStatus {
-    enum class State { NONE, SYNCING, OK, AUTH, ERROR }
+    /** [REFUSED]: logged in, but the diary does not give this account its data (see [MySchool.RefusedException]). */
+    enum class State { NONE, SYNCING, OK, AUTH, REFUSED, ERROR }
 
     private fun file(ctx: Context) = File(ctx.filesDir, "ms_status.txt")
 
@@ -402,6 +498,8 @@ object SchoolStatus {
                 "Моя школа: оценки обновлены $time, но расписание не пришло. Зажми строку и выбери «Отчёт»"
             else "Моя школа: обновлено $time · нажми чтобы обновить"
             State.AUTH -> "Моя школа: вход устарел, нажми чтобы войти снова"
+            State.REFUSED -> "Моя школа: вход есть, но дневник не отдал данные (${p?.getOrNull(2).orEmpty()}). " +
+                "Зажми строку, выбери «Отчёт» и пришли его"
             State.ERROR -> "Моя школа: ошибка ($time): ${p?.getOrNull(2).orEmpty()}"
         }
     }
@@ -438,8 +536,16 @@ object SchoolSync {
             SessionClock.schedule(ctx)
             AfterLesson.schedule(ctx)
             true
+        } catch (e: MySchool.RefusedException) {
+            SchoolStatus.write(ctx, SchoolStatus.State.REFUSED, e.message.orEmpty().substringAfterLast(", "))
+            SchoolReport.fail(ctx, e.message.orEmpty(), e.detail)
+            // A fresh session might still help (if the student check passes on an old one):
+            // one quiet attempt, it syncs again after. Never the "log in again" notice: it loops.
+            if (!ReloginState.tried(ctx)) ReloginJob.start(ctx)
+            false
         } catch (e: MySchool.AuthException) {
             SchoolStatus.write(ctx, SchoolStatus.State.AUTH, e.message.orEmpty())
+            SchoolReport.fail(ctx, "вход устарел, ${e.message}", e.detail)
             SessionLog.expired(ctx)
             if (!ReloginState.tried(ctx)) {
                 // first try to get a new session quietly (main process); it syncs again after
@@ -455,6 +561,8 @@ object SchoolSync {
             false
         } catch (e: Throwable) {
             SchoolStatus.write(ctx, SchoolStatus.State.ERROR, e.message ?: e.javaClass.simpleName)
+            SchoolReport.fail(ctx, e.message ?: e.javaClass.simpleName,
+                (e as? MySchool.HttpException)?.detail ?: e.javaClass.simpleName)
             CrashLog.save(ctx, "school sync", e)
             false
         }

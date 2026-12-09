@@ -128,7 +128,11 @@ object WidgetUpdater {
     /** "" when the diary is fresh (or not connected), else "войди в дневник" / "5 ч назад". */
     fun freshness(ctx: Context, data: SchoolData): String {
         if (!MySchool.isConnected(ctx)) return ""
-        if (SchoolStatus.state(ctx).first == SchoolStatus.State.AUTH) return "войди в дневник"
+        when (SchoolStatus.state(ctx).first) {
+            SchoolStatus.State.AUTH -> return "войди в дневник"
+            SchoolStatus.State.REFUSED -> if (data.updated <= 0) return "дневник не отдал данные"
+            else -> {}
+        }
         return staleLabel(data.updated, System.currentTimeMillis())
     }
 

@@ -136,4 +136,25 @@ class MySchoolMarksTest {
         val line = f.report.lines().first { it.startsWith("пропущенная оценка: поля: ") }
         assert(listOf("subject_name", "mark_value1", "mark_date", "weight").all { it in line }) { f.report }
     }
+
+    @Test
+    fun failedResponseIsDescribedWithoutPersonalData() {
+        val html = MySchool.describeResponse("POST", "/api/myschool/v1/datamart?x=1", 403, "text/html; charset=utf-8", null,
+            "<html><head><title>Доступ запрещён</title></head><body>Иванов Иван</body></html>")
+        assert(html.startsWith("POST /api/myschool/v1/datamart: HTTP 403, text/html; HTML ")) { html }
+        assert("«Доступ запрещён»" in html && "Иванов" !in html) { html }
+
+        val redirect = MySchool.describeResponse("GET", "/api/x", 302, null, "https://esia.gosuslugi.ru/login/?token=secret", "")
+        assertEquals("GET /api/x: HTTP 302, без типа, ведёт на esia.gosuslugi.ru/login/; тело пустое", redirect)
+
+        val json = MySchool.summarizeBody("""{"code":"ACCESS_DENIED","message":"Нет доступа","student":{"name":"Иван"},"fio":"Иванов"}""")
+        assertEquals("JSON-объект, поля: code, fio, message, student; code=ACCESS_DENIED; message=Нет доступа", json)
+        assertEquals("JSON-список, 2 шт.", MySchool.summarizeBody("[1,2]"))
+    }
+
+    @Test
+    fun studentShapeHasKeysOnly() {
+        val s = MySchool.shapeOf(JSONArray("""[{"student_id":"123","fio":"Иванов Иван"}]"""))
+        assertEquals("1 шт.; поля: fio, student_id", s)
+    }
 }
