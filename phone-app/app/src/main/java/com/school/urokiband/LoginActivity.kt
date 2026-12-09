@@ -80,7 +80,14 @@ class LoginActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        // what the diary page itself asks for goes into the report (and its role into MySchool)
+        WebCapture.clear(this)
         web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                WebCapture.record(applicationContext, request.method, request.url?.toString(), request.requestHeaders)
+                return null
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 progress.visibility = View.GONE
                 if (url.startsWith(MySchool.BASE + "/school")) tryFinish()
@@ -106,6 +113,9 @@ class LoginActivity : Activity() {
                 checking = false
                 if (ok.isSuccess) {
                     done = true
+                    hint.text = "Вход есть, открываю дневник…"
+                    // maybe another account than before: which role works is found anew
+                    MySchool.forgetRole(this)
                     CookieManager.getInstance().flush()
                     SchoolStatus.write(this, SchoolStatus.State.NONE)
                     ReloginState.clear(this)
@@ -113,7 +123,7 @@ class LoginActivity : Activity() {
                     SessionClock.schedule(this)
                     SyncJob.schedule(this)
                     setResult(RESULT_OK)
-                    finish()
+                    finishAfterPage(System.currentTimeMillis())
                 } else {
                     // Still on the way (first load before the redirect to ESIA), or no student.
                     if (ok.exceptionOrNull() !is MySchool.AuthException) {
@@ -127,9 +137,27 @@ class LoginActivity : Activity() {
         }
     }
 
+    /**
+     * Let the diary page ask for its data first (up to [PAGE_WAIT_MS]): its requests show how
+     * this account is served (a parent's differs from a pupil's), see [WebCapture].
+     */
+    private fun finishAfterPage(since: Long) {
+        if (isFinishing || isDestroyed) return
+        if (WebCapture.lastDataAt >= since || System.currentTimeMillis() - since > PAGE_WAIT_MS) {
+            // a moment more for the requests that go with it
+            web.postDelayed({ if (!isFinishing) finish() }, 700)
+            return
+        }
+        web.postDelayed({ finishAfterPage(since) }, 400)
+    }
+
     @Deprecated("Activity back handling")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    companion object {
+        private const val PAGE_WAIT_MS = 8_000L
     }
 
     override fun onDestroy() {

@@ -46,7 +46,29 @@ object MySchool {
      */
     class RefusedException(msg: String, detail: String) : HttpException(msg, detail)
 
-    private const val STUDENT_PATH = "/api/myschool/v2/auth/student?role=student"
+    private const val STUDENT_PATH = "/api/myschool/v2/auth/student"
+    private const val DATAMART_PATH = "/api/myschool/v1/datamart"
+
+    private fun roleFile(ctx: Context) = File(ctx.filesDir, "ms_role.txt")
+
+    /** The `role` that last gave data ("student" for a pupil; a parent account needs another). */
+    fun savedRole(ctx: Context): String? =
+        runCatching { roleFile(ctx).readText().trim() }.getOrNull()?.takeIf { safeRole(it) }
+
+    private fun saveRole(ctx: Context, role: String) = runCatching { roleFile(ctx).writeText(role) }
+
+    /** A new login may be another account: forget which role worked. */
+    fun forgetRole(ctx: Context) = roleFile(ctx).delete()
+
+    internal fun safeRole(r: String) = r.length in 1..24 && r.all { it in 'a'..'z' || it == '_' }
+
+    /**
+     * Roles to ask with, best guess first: the one that worked last time, the one the diary page
+     * itself used ([WebCapture]), then the pupil's and the parent's. The site sends
+     * `role=student`; for a parent account that finds the child, but datamart answers 403.
+     */
+    internal fun rolesToTry(saved: String?, seen: String?): List<String> =
+        listOfNotNull(saved, seen, "student", "parent").filter { safeRole(it) }.distinct()
 
     private fun sessionFile(ctx: Context) = File(ctx.filesDir, "ms_session.txt")
 
@@ -117,27 +139,51 @@ object MySchool {
         }
     }
 
-    /** Throws [AuthException] when the session is not valid. */
-    fun studentId(ctx: Context): String = idOf(students(ctx))
+    /**
+     * Does the session work? Throws [AuthException] when no role is accepted (the login is gone).
+     * Used by the login screens, so it tries every role: a parent's session is just as valid.
+     */
+    fun studentId(ctx: Context): String {
+        var first: Exception? = null
+        for (r in rolesToTry(savedRole(ctx), null)) {
+            try {
+                return idOf(students(ctx, r))
+            } catch (e: Exception) {
+                if (first == null || first is AuthException && e !is AuthException) first = e
+            }
+        }
+        throw first ?: AuthException("нет входа")
+    }
 
-    private fun students(ctx: Context): JSONArray {
-        val text = http(ctx, "GET", STUDENT_PATH)
+    private fun students(ctx: Context, role: String): JSONArray {
+        val text = http(ctx, "GET", "$STUDENT_PATH?role=$role")
         return runCatching { JSONArray(text) }.getOrElse {
-            throw HttpException("ученик: ответ не список", "GET ${STUDENT_PATH.substringBefore("?")}: " + summarizeBody(text))
+            throw HttpException("ученик: ответ не список", "GET $STUDENT_PATH?role=$role: " + summarizeBody(text))
         }
     }
 
+    /** The first child the account may see (a parent may have several, some switched off). */
     private fun idOf(arr: JSONArray): String {
         if (arr.length() == 0) throw IOException("в «Моей школе» не найден ученик")
-        return arr.optJSONObject(0)?.optString("student_id").orEmpty().ifBlank {
+        val all = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+        val pick = all.firstOrNull { !it.optBoolean("disabled", false) } ?: all.firstOrNull()
+        return pick?.optString("student_id").orEmpty().ifBlank {
             throw HttpException("в ответе нет student_id", "Ученик: " + shapeOf(arr))
         }
     }
 
-    /** "1 запись; поля: a, b" without any values (they are names and ids). */
+    /**
+     * "1 шт.; поля: a, b; флаги: trusted=false" without names or ids: only the keys, and the
+     * values that are plain yes/no (whether a parent is confirmed, a child switched off, ...).
+     */
     internal fun shapeOf(arr: JSONArray): String {
-        val keys = arr.optJSONObject(0)?.keys()?.asSequence()?.sorted()?.toList().orEmpty()
-        return "${arr.length()} шт.; поля: " + keys.joinToString(", ").ifEmpty { "нет" }
+        val all = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+        val keys = all.firstOrNull()?.keys()?.asSequence()?.sorted()?.toList().orEmpty()
+        val flags = all.map { o ->
+            o.keys().asSequence().sorted().filter { o.opt(it) is Boolean }.joinToString(", ") { "$it=${o.opt(it)}" }
+        }.filter { it.isNotEmpty() }
+        return "${arr.length()} шт.; поля: " + keys.joinToString(", ").ifEmpty { "нет" } +
+            if (flags.isEmpty()) "" else "; флаги: " + flags.joinToString(" | ")
     }
 
     /**
@@ -184,8 +230,40 @@ object MySchool {
      * marks for the last 10 weeks, homework for this and next week.
      */
     fun fetch(ctx: Context, today: LocalDate = LocalDate.now()): Fetched {
-        val who = students(ctx)
-        val sid = idOf(who)
+        val notes = mutableListOf<String>()
+        var auth: AuthException? = null
+        var refused: RefusedException? = null
+        var other: Exception? = null
+        for (r in rolesToTry(savedRole(ctx), WebCapture.role(ctx))) {
+            val who = try {
+                students(ctx, r)
+            } catch (e: AuthException) {
+                auth = auth ?: e; notes += "role=$r: ${e.detail}"; continue
+            } catch (e: IOException) {
+                other = other ?: e; notes += "role=$r: " + ((e as? HttpException)?.detail ?: e.message); continue
+            }
+            val sid = try {
+                idOf(who)
+            } catch (e: IOException) {
+                other = other ?: e; notes += "role=$r: ${e.message}; ученик: ${shapeOf(who)}"; continue
+            }
+            try {
+                val f = datamart(ctx, sid, who, today)
+                saveRole(ctx, r)
+                val before = if (notes.isEmpty()) "" else "\nДо этого не вышло:\n" + notes.joinToString("\n")
+                return f.copy(report = "Роль: $r$before\n${f.report}")
+            } catch (e: RefusedException) {
+                refused = refused ?: e; notes += "role=$r: ${e.detail}"
+            }
+        }
+        val all = notes.joinToString("\n")
+        // some role found the student: the login works, the diary just would not give data
+        refused?.let { throw RefusedException(it.message.orEmpty(), all) }
+        other?.let { throw if (it is HttpException) HttpException(it.message.orEmpty(), all) else it }
+        throw auth?.let { AuthException(it.message.orEmpty(), all) } ?: AuthException("нет входа")
+    }
+
+    private fun datamart(ctx: Context, sid: String, who: JSONArray, today: LocalDate): Fetched {
         val q = JSONArray()
         fun add(type: String, d: LocalDate) =
             q.put(JSONObject().put("interval_id", interval(d)).put("obj_type", type).put("student_id", sid))
@@ -197,14 +275,14 @@ object MySchool {
         val student = "Ученик: " + shapeOf(who) + "; запросов: ${q.length()}"
         // the student request just worked with these cookies, so a refusal here is not an expired login
         val text = try {
-            http(ctx, "POST", "/api/myschool/v1/datamart", q.toString())
+            http(ctx, "POST", DATAMART_PATH, q.toString())
         } catch (e: AuthException) {
             throw RefusedException("дневник не отдал данные, ${e.message}", e.detail + "\n" + student)
         } catch (e: HttpException) {
             throw HttpException(e.message.orEmpty(), e.detail + "\n" + student)
         }
         val resp = runCatching { JSONArray(text) }.getOrElse {
-            throw HttpException("дневник ответил не списком", "POST /api/myschool/v1/datamart: " + summarizeBody(text) + "\n" + student)
+            throw HttpException("дневник ответил не списком", "POST $DATAMART_PATH: " + summarizeBody(text) + "\n" + student)
         }
         return parseDatamart(resp, today)
     }

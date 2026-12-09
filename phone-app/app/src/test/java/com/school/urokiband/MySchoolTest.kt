@@ -157,4 +157,34 @@ class MySchoolMarksTest {
         val s = MySchool.shapeOf(JSONArray("""[{"student_id":"123","fio":"Иванов Иван"}]"""))
         assertEquals("1 шт.; поля: fio, student_id", s)
     }
+
+    @Test
+    fun parentFlagsAreShownButNotNames() {
+        val s = MySchool.shapeOf(JSONArray("""[{"student_id":"123","student_first_name":"Иван","trusted":false,"disabled":false},
+            {"student_id":"456","trusted":true,"disabled":true}]"""))
+        assertEquals("2 шт.; поля: disabled, student_first_name, student_id, trusted; флаги: disabled=false, trusted=false | disabled=true, trusted=true", s)
+    }
+
+    @Test
+    fun rolesAreTriedBestGuessFirst() {
+        assertEquals(listOf("student", "parent"), MySchool.rolesToTry(null, null))
+        assertEquals(listOf("parent", "student"), MySchool.rolesToTry("parent", null))
+        assertEquals(listOf("student", "legal_representative", "parent"), MySchool.rolesToTry("student", "legal_representative"))
+        assertEquals(listOf("student", "parent"), MySchool.rolesToTry("bad role!", "12"))
+    }
+
+    @Test
+    fun diaryPageRequestsAreRecordedWithoutIdsOrTokens() {
+        val u = java.net.URI("https://www.gosuslugi.ru/api/myschool/v2/auth/student?role=parent&student_id=1234567&x=abc")
+        assert(WebCapture.isDiaryApi(u))
+        assert(!WebCapture.isDiaryApi(java.net.URI("https://www.gosuslugi.ru/api/lk/v1/feeds")))
+        assert(!WebCapture.isDiaryApi(java.net.URI("https://evil.example/api/myschool/x")))
+        val line = WebCapture.describe("GET", u, mapOf(
+            "Accept" to "application/json", "Cookie" to "acc_t=abc", "X-Role" to "parent",
+            "X-Token" to "eyJhbGciOi12345", "User-Agent" to "Mozilla", "sec-ch-ua" to "x",
+        ))
+        assertEquals("GET /api/myschool/v2/auth/student?role=parent&student_id&x=abc | заголовки: accept=application/json, cookie, x-role=parent, x-token", line)
+        val ids = WebCapture.describe("POST", java.net.URI("https://www.gosuslugi.ru/api/myschool/v1/students/1234567/datamart"), emptyMap())
+        assertEquals("POST /api/myschool/v1/students/#/datamart | заголовки: нет", ids)
+    }
 }

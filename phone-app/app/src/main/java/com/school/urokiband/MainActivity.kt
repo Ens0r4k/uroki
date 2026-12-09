@@ -390,7 +390,8 @@ class MainActivity : Activity() {
             .setItems(arrayOf("Отчёт о загрузке (скопировать)", "Обновить сейчас", "Отключить")) { _, which ->
                 when (which) {
                     0 -> {
-                        val report = SchoolReport.read(this) + "\n\n" + SessionLog.report(this) + "\n" + SessionClock.report(this)
+                        val report = SchoolReport.read(this) + "\n\n" + SessionLog.report(this) + "\n" + SessionClock.report(this) +
+                            "\n\n" + WebCapture.report(this)
                         getSystemService(ClipboardManager::class.java)
                             ?.setPrimaryClip(ClipData.newPlainText("Звонок: отчёт", report))
                         AlertDialog.Builder(this)
@@ -412,6 +413,7 @@ class MainActivity : Activity() {
             .setMessage("Приложение забудет вход в Госуслуги. Расписание и оценки, которые уже загружены, останутся.")
             .setPositiveButton("Отключить") { _, _ ->
                 MySchool.forget(this)
+                MySchool.forgetRole(this)
                 SyncJob.cancel(this)
                 SchoolStatus.write(this, SchoolStatus.State.NONE)
                 android.webkit.CookieManager.getInstance().removeAllCookies(null)

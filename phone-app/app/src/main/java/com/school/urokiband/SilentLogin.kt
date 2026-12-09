@@ -89,6 +89,11 @@ object SilentLogin {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                WebCapture.record(app, request.method, request.url?.toString(), request.requestHeaders)
+                return null
+            }
+
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 lastUrl = url
             }
