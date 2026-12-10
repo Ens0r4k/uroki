@@ -57,8 +57,19 @@ object MySchool {
 
     private fun saveRole(ctx: Context, role: String) = runCatching { roleFile(ctx).writeText(role) }
 
-    /** A new login may be another account: forget which role worked. */
-    fun forgetRole(ctx: Context) = roleFile(ctx).delete()
+    private fun childFile(ctx: Context) = File(ctx.filesDir, "ms_child.txt")
+
+    /** The child whose diary last gave data (a parent may see several). Stays on the phone, never in a report. */
+    private fun savedChild(ctx: Context): String? =
+        runCatching { childFile(ctx).readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    private fun saveChild(ctx: Context, id: String) = runCatching { childFile(ctx).writeText(id) }
+
+    /** A new login may be another account: forget which role and child worked. */
+    fun forgetRole(ctx: Context) {
+        roleFile(ctx).delete()
+        childFile(ctx).delete()
+    }
 
     internal fun safeRole(r: String) = r.length in 1..24 && r.all { it in 'a'..'z' || it == '_' }
 
@@ -162,15 +173,32 @@ object MySchool {
         }
     }
 
-    /** The first child the account may see (a parent may have several, some switched off). */
+    /** The child to check a login with (the best of [candidates]). */
     private fun idOf(arr: JSONArray): String {
         if (arr.length() == 0) throw IOException("в «Моей школе» не найден ученик")
-        val all = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-        val pick = all.firstOrNull { !it.optBoolean("disabled", false) } ?: all.firstOrNull()
-        return pick?.optString("student_id").orEmpty().ifBlank {
-            throw HttpException("в ответе нет student_id", "Ученик: " + shapeOf(arr))
-        }
+        val i = candidates(arr, null).firstOrNull()
+            ?: throw HttpException("в ответе нет student_id", "Ученик: " + shapeOf(arr))
+        return arr.getJSONObject(i).optString("student_id")
     }
+
+    /**
+     * Positions of the children in the order to try. A parent account lists several, and the
+     * order changes between calls; the diary gives data only for some (issue #1: the one with
+     * `permission_mark=true` and `student_region_active=true`, the other answers 403).
+     * So: the child that worked last time, then not switched off, then marks allowed, then the
+     * region not marked inactive; otherwise the server's order.
+     */
+    internal fun candidates(arr: JSONArray, saved: String?): List<Int> =
+        (0 until arr.length())
+            .filter { arr.optJSONObject(it)?.optString("student_id").orEmpty().isNotBlank() }
+            .sortedWith(compareByDescending<Int> { arr.getJSONObject(it).optString("student_id") == saved }
+                .thenByDescending { !arr.getJSONObject(it).optBoolean("disabled", false) }
+                .thenByDescending { arr.getJSONObject(it).opt("permission_mark") == true }
+                .thenByDescending { arr.getJSONObject(it).opt("student_region_active") != false })
+
+    /** One child's yes/no fields: "permission_mark=true, trusted=true". */
+    private fun flagsOf(o: JSONObject): String =
+        o.keys().asSequence().sorted().filter { o.opt(it) is Boolean }.joinToString(", ") { "$it=${o.opt(it)}" }
 
     /**
      * "1 шт.; поля: a, b; флаги: trusted=false" without names or ids: only the keys, and the
@@ -179,9 +207,7 @@ object MySchool {
     internal fun shapeOf(arr: JSONArray): String {
         val all = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
         val keys = all.firstOrNull()?.keys()?.asSequence()?.sorted()?.toList().orEmpty()
-        val flags = all.map { o ->
-            o.keys().asSequence().sorted().filter { o.opt(it) is Boolean }.joinToString(", ") { "$it=${o.opt(it)}" }
-        }.filter { it.isNotEmpty() }
+        val flags = all.map { flagsOf(it) }.filter { it.isNotEmpty() }
         return "${arr.length()} шт.; поля: " + keys.joinToString(", ").ifEmpty { "нет" } +
             if (flags.isEmpty()) "" else "; флаги: " + flags.joinToString(" | ")
     }
@@ -242,18 +268,25 @@ object MySchool {
             } catch (e: IOException) {
                 other = other ?: e; notes += "role=$r: " + ((e as? HttpException)?.detail ?: e.message); continue
             }
-            val sid = try {
-                idOf(who)
-            } catch (e: IOException) {
+            val kids = candidates(who, savedChild(ctx))
+            if (kids.isEmpty()) {
+                val e = if (who.length() == 0) IOException("в «Моей школе» не найден ученик")
+                else HttpException("в ответе нет student_id", "Ученик: " + shapeOf(who))
                 other = other ?: e; notes += "role=$r: ${e.message}; ученик: ${shapeOf(who)}"; continue
             }
-            try {
-                val f = datamart(ctx, sid, who, today)
-                saveRole(ctx, r)
-                val before = if (notes.isEmpty()) "" else "\nДо этого не вышло:\n" + notes.joinToString("\n")
-                return f.copy(report = "Роль: $r$before\n${f.report}")
-            } catch (e: RefusedException) {
-                refused = refused ?: e; notes += "role=$r: ${e.detail}"
+            // a refusal for one child is not a refusal for the next (at most 3, to go easy on the server)
+            for (i in kids.take(3)) {
+                val child = who.getJSONObject(i)
+                val which = if (who.length() > 1) ", ребёнок ${i + 1} из ${who.length()} (${flagsOf(child)})" else ""
+                try {
+                    val f = datamart(ctx, child.optString("student_id"), who, today)
+                    saveRole(ctx, r)
+                    saveChild(ctx, child.optString("student_id"))
+                    val before = if (notes.isEmpty()) "" else "\nДо этого не вышло:\n" + notes.joinToString("\n")
+                    return f.copy(report = "Роль: $r$which$before\n${f.report}")
+                } catch (e: RefusedException) {
+                    refused = refused ?: e; notes += "role=$r$which: ${e.detail}"
+                }
             }
         }
         val all = notes.joinToString("\n")

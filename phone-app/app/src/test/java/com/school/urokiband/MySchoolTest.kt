@@ -187,4 +187,22 @@ class MySchoolMarksTest {
         val ids = WebCapture.describe("POST", java.net.URI("https://www.gosuslugi.ru/api/myschool/v1/students/1234567/datamart"), emptyMap())
         assertEquals("POST /api/myschool/v1/students/#/datamart | заголовки: нет", ids)
     }
+
+    @Test
+    fun theChildWithAnOpenDiaryIsTriedFirst() {
+        // issue #1: a parent's two children, the diary is open only for the second
+        val kids = JSONArray("""[
+            {"student_id":"a","disabled":false,"permission_mark":false,"trusted":true},
+            {"student_id":"b","disabled":false,"permission_mark":true,"student_region_active":true,"trusted":true}]""")
+        assertEquals(listOf(1, 0), MySchool.candidates(kids, null))
+        // the one that gave data last time stays first
+        assertEquals(listOf(0, 1), MySchool.candidates(kids, "a"))
+        // switched off, inactive region and no id go last or away
+        val more = JSONArray("""[
+            {"student_id":"c","disabled":true,"permission_mark":true},
+            {"student_id":"d","permission_mark":true,"student_region_active":false},
+            {"student_id":""},
+            {"student_id":"e","permission_mark":true}]""")
+        assertEquals(listOf(3, 1, 0), MySchool.candidates(more, null))
+    }
 }
